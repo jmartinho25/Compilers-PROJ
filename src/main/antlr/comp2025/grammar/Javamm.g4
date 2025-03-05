@@ -12,6 +12,10 @@ RETURN : 'return' ;
 INTEGER : [0-9] ;
 ID : [a-zA-Z]+ ;
 
+//Comments
+COMMENT : '/*' .*? '*/' -> skip ;
+LINE_COMMENT : '//' .*? '\n' -> skip ;
+
 WS : [ \t\n\r\f]+ -> skip ;
 
 program
@@ -31,7 +35,12 @@ varDecl
     ;
 
 type
-    : name= INT ;
+    :'int' '[' ']' #IntArray
+    | 'int' '...'  #InVar
+    | 'boolean'   #Boolean
+    | 'int'       #Int
+    | ID         #Indentifier
+    ;
 
 methodDecl locals[boolean isPublic=false]
     : (PUBLIC {$isPublic=true;})?
