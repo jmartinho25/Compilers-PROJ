@@ -15,29 +15,31 @@ ID : [a-zA-Z]+ ;
 WS : [ \t\n\r\f]+ -> skip ;
 
 program
-    : classDecl EOF
+    : (importDecl) * classDecl EOF
     ;
 
+importDecl
+    : 'import' path+=ID ('.' path+=ID)* ';'
+    ;
 
 classDecl
-    : CLASS name=ID
-        '{'
-        methodDecl*
-        '}'
+    : 'class' className+=ID ('extends' superClass+=ID)? '{' varDecl* methodDecl* '}'
     ;
 
-varDecl
-    : type name=ID ';'
+varDecl locals[boolean isArray=false]
+    : type name=ID ';' ('[' ']'{$isArray=true;})?
     ;
 
 type
     : name= INT ;
 
+
+
 methodDecl locals[boolean isPublic=false]
     : (PUBLIC {$isPublic=true;})?
-        type name=ID
-        '(' param ')'
-        '{' varDecl* stmt* '}'
+        returnType=type methodName=ID '(' (param (',' param)*)? ')' '{' varDecl* stmt* '}'
+    | (PUBLIC {$isPublic=true;})?
+        'static' 'void' 'main' '(' 'String' '[' ']' args=ID ')' '{' varDecl* stmt* '}'
     ;
 
 param
