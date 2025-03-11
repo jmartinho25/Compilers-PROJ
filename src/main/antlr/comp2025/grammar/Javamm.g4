@@ -26,6 +26,19 @@ param
     : type name=ID
     ;
 
+regularParams
+    : param (',' param)*
+    ;
+
+varargsParams
+    : 'int' '...' name=ID
+    ;
+
+paramList
+    : regularParams (',' varargsParams)?
+    | varargsParams
+    ;
+
 returnStmt
     : 'return' expr ';'
     ;
@@ -56,30 +69,29 @@ varDecl locals[boolean isArray=false]
     : type name=ID ';' ('[' ']'{$isArray=true;})?
     ;
 
-type
-    :'int' '[' ']' #IntArray
-    | 'int' '...'  #InVar
-    | 'boolean'   #Boolean
-    | 'int'       #Int
-    | 'String'    #String
-    | ID         #Indentifier
-    ;
-
-
 methodDecl locals[boolean isPublic=false]
     : (PUBLIC {$isPublic=true;})?
-        returnType methodName=ID '(' (param (',' param)*)? ')' '{' varDecl* stmt* returnStmt '}'
+        returnType methodName=ID '(' paramList? ')' '{' varDecl* stmt* returnStmt '}'
     | (PUBLIC {$isPublic=true;})?
         'static' 'void' 'main' '(' 'String' '[' ']' args=ID ')' '{' varDecl* stmt* '}'
     ;
 
 
+type
+    :'int' '[' ']' #IntArray
+    | 'boolean'   #Boolean
+    | 'int'       #Int
+    | 'String'    #String
+    | ID         #Id
+    ;
+
+
 stmt
-    : expr ';' #ExprStmt
-    | '{' (stmt)* '}' #Brackets
+    : '{' (stmt)* '}' #Brackets
     | ifExpr (elseifExpr)* (elseExpr)? #IfStmt
     | 'for' '(' stmt expr ';' expr ')' stmt #ForStmt
     | 'while' '(' expr ')' stmt #WhileStmt
+    | expr ';' #ExprStmt
     | var=ID '=' expr ';' #Assignment
     | var=ID '[' expr ']' '=' expr ';' #ArrayAssign
     ;
@@ -89,7 +101,7 @@ expr
     | 'new' 'int' '[' expr ']' #ArrayDeclaration
     | 'new' className=ID '(' (expr (',' expr)*)? ')' #NewClass
     | expr '[' expr ']' #ArraySubscript
-    | className=ID expr #ClassInstantiation
+    | importID=ID '.' methodName=ID '(' (expr (',' expr)*)? ')' #ImportedMethodCall
     | expr '.' methodName=ID '(' (expr (',' expr)*)? ')' #FunctionCall
     | expr '.' 'length' #Length
     | 'this' #Object
@@ -107,4 +119,6 @@ expr
     | ID op=('++' | '--') #Increment
     | '[' expr (',' expr)* ']' #ArrayInit
     ;
+
+
 
