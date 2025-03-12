@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static pt.up.fe.comp2025.ast.Kind.*;
+import static pt.up.fe.comp2025.ast.TypeUtils.convertType;
 
 public class JmmSymbolTableBuilder {
 
@@ -55,9 +56,19 @@ public class JmmSymbolTableBuilder {
         Map<String, Type> map = new HashMap<>();
 
         for (var method : classDecl.getChildren(METHOD_DECL)) {
-            var name = method.get("name");
+            var name = method.get("methodName");
+            var returnType1 = method.getObject("returnType", JmmNode.class);
+
+            Type returnType;
+            if(returnType1 == null){
+                returnType = new Type("void", false);
+            }else {
+
+
             // TODO: After you add more types besides 'int', you will have to update this
-            var returnType = TypeUtils.newIntType();
+
+            returnType=  convertType(returnType1);
+            }
             map.put(name, returnType);
         }
 
@@ -107,6 +118,8 @@ public class JmmSymbolTableBuilder {
 
         return methods;
     }
+
+
 
 
 }

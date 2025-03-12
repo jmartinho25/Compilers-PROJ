@@ -18,9 +18,6 @@ LINE_COMMENT : '//' .*? '\n' -> skip ;
 
 WS : [ \t\n\r\f]+ -> skip ;
 
-returnType
-    : type
-    ;
 
 param
     : type name=ID
@@ -71,18 +68,18 @@ varDecl locals[boolean isArray=false]
 
 methodDecl locals[boolean isPublic=false]
     : (PUBLIC {$isPublic=true;})?
-        returnType methodName=ID '(' paramList? ')' '{' varDecl* stmt* returnStmt '}'
+        returnType=type methodName=ID '(' paramList? ')' '{' varDecl* stmt* returnStmt '}'
     | (PUBLIC {$isPublic=true;})?
         'static' 'void' 'main' '(' 'String' '[' ']' args=ID ')' '{' varDecl* stmt* '}'
     ;
 
 
-type
-    :'int' '[' ']' #IntArray
-    | 'boolean'   #Boolean
-    | 'int'       #Int
-    | 'String'    #String
-    | ID         #Id
+type locals[boolean isArray=false]
+    : valueType='int' '[' ']' {$isArray=true;}
+    | valueType='boolean'
+    | valueType='int'
+    | valueType='String'
+    | valueType=ID
     ;
 
 

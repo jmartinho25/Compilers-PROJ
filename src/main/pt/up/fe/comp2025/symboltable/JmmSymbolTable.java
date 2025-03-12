@@ -2,6 +2,7 @@ package pt.up.fe.comp2025.symboltable;
 
 import pt.up.fe.comp.jmm.analysis.table.Symbol;
 import pt.up.fe.comp.jmm.analysis.table.Type;
+import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2025.ast.TypeUtils;
 import pt.up.fe.specs.util.SpecsCheck;
 import pt.up.fe.specs.util.exceptions.NotImplementedException;
@@ -33,7 +34,7 @@ public class JmmSymbolTable extends AJmmSymbolTable {
 
     @Override
     public List<String> getImports() {
-        throw new NotImplementedException();
+        return (List<String>) getObject("imports");
     }
 
     @Override
@@ -43,12 +44,12 @@ public class JmmSymbolTable extends AJmmSymbolTable {
 
     @Override
     public String getSuper() {
-        throw new NotImplementedException();
+        return (String) getObject("superClass");
     }
 
     @Override
     public List<Symbol> getFields() {
-        throw new NotImplementedException();
+        return (List<Symbol>) getObject("fields");
     }
 
 
@@ -61,7 +62,10 @@ public class JmmSymbolTable extends AJmmSymbolTable {
     @Override
     public Type getReturnType(String methodSignature) {
         // TODO: Simple implementation that needs to be expanded
-        return TypeUtils.newIntType();
+        if (returnTypes.containsKey(methodSignature)) {
+            throw new RuntimeException("No return type for method " + methodSignature);
+        }
+        return returnTypes.get(methodSignature);
     }
 
     @Override
