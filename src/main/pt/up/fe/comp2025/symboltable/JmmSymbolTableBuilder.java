@@ -47,7 +47,7 @@ public class JmmSymbolTableBuilder {
             throw new RuntimeException("Expected a class declaration");
         }
 
-        var classDecl = root.getChild(0);
+        var classDecl = root.getChild(index);
         SpecsCheck.checkArgument(Kind.CLASS_DECL.check(classDecl), () -> "Expected a class declaration: " + classDecl);
         String className = classDecl.get("name");
         var methods = buildMethods(classDecl);

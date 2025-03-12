@@ -58,7 +58,7 @@ program
     ;
 
 importDecl
-    : 'import' path+=ID ('.' path+=ID)* ';' #ImportStmt
+    : 'import' path+=ID ('.' path+=ID)* ';'
     ;
 
 classDecl
