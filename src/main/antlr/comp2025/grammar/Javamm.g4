@@ -116,7 +116,7 @@ expr
     | INTEGER #Integer
     | 'true' #BooleanId
     | 'false' #BooleanId
-    | ID #Identifier
+    | name=ID #VarRefExpr
     | ID op=('++' | '--') #Increment
     | '[' expr (',' expr)* ']' #ArrayInit
     ;

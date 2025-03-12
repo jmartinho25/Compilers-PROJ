@@ -46,6 +46,10 @@ public class UndeclaredVariable extends AnalysisVisitor {
                 .anyMatch(varDecl -> varDecl.getName().equals(varRefName))) {
             return null;
         }
+        if(table.getFields().stream()
+                .anyMatch(field -> field.getName().equals(varRefName))) {
+            return null;
+        }
 
 
         // Create error report
