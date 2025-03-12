@@ -12,6 +12,9 @@ import java.util.stream.Collectors;
 
 public class JmmSymbolTable extends AJmmSymbolTable {
 
+    private final List<String> imports;
+    private final String superClass;
+    private final List<Symbol> fields;
     private final String className;
     private final List<String> methods;
     private final Map<String, Type> returnTypes;
@@ -20,21 +23,26 @@ public class JmmSymbolTable extends AJmmSymbolTable {
 
 
     public JmmSymbolTable(String className,
+                          String superClass,
+                          List<String> imports,
                           List<String> methods,
                           Map<String, Type> returnTypes,
                           Map<String, List<Symbol>> params,
-                          Map<String, List<Symbol>> locals) {
-
+                          Map<String, List<Symbol>> locals,
+                          List<Symbol> fields) {
+        this.imports=imports;
+        this.superClass = superClass;
         this.className = className;
         this.methods = methods;
         this.returnTypes = returnTypes;
         this.params = params;
         this.locals = locals;
+        this.fields = fields;
     }
 
     @Override
     public List<String> getImports() {
-        return (List<String>) getObject("imports");
+        return imports;
     }
 
     @Override
@@ -44,12 +52,12 @@ public class JmmSymbolTable extends AJmmSymbolTable {
 
     @Override
     public String getSuper() {
-        return (String) getObject("superClass");
+        return superClass;
     }
 
     @Override
     public List<Symbol> getFields() {
-        return (List<Symbol>) getObject("fields");
+        return fields;
     }
 
 
@@ -62,10 +70,7 @@ public class JmmSymbolTable extends AJmmSymbolTable {
     @Override
     public Type getReturnType(String methodSignature) {
         // TODO: Simple implementation that needs to be expanded
-        if (returnTypes.containsKey(methodSignature)) {
-            throw new RuntimeException("No return type for method " + methodSignature);
-        }
-        return returnTypes.get(methodSignature);
+        return returnTypes.getOrDefault(methodSignature, TypeUtils.newIntType());
     }
 
     @Override

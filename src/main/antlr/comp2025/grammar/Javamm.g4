@@ -20,9 +20,11 @@ WS : [ \t\n\r\f]+ -> skip ;
 
 
 param
-    : type name=ID
+    : returnType=type name=ID #RegularParam
+    | returnType=type '...' name=ID #VarargsParam
     ;
 
+/*
 regularParams
     : param (',' param)*
     ;
@@ -35,6 +37,7 @@ paramList
     : regularParams (',' varargsParams)?
     | varargsParams
     ;
+*/
 
 returnStmt
     : 'return' expr ';'
@@ -59,18 +62,18 @@ importDecl
     ;
 
 classDecl
-    : 'class' className=ID ('extends' superClass=ID)? '{' varDecl* methodDecl* '}' #ClassStmt
+    : 'class' name=ID ('extends' superClass=ID)? '{' varDecl* methodDecl* '}' #ClassStmt
     ;
 
 varDecl locals[boolean isArray=false]
-    : type name=ID ';' ('[' ']'{$isArray=true;})?
+    : type name=ID  ('[' ']'{$isArray=true;})? ('=' expr)? ';'
     ;
 
 methodDecl locals[boolean isPublic=false]
     : (PUBLIC {$isPublic=true;})?
-        returnType=type methodName=ID '(' paramList? ')' '{' varDecl* stmt* returnStmt '}'
+        returnType=type name=ID '(' (param (',' param)*)? ')' '{' varDecl* stmt* returnStmt '}'
     | (PUBLIC {$isPublic=true;})?
-        'static' 'void' 'main' '(' 'String' '[' ']' args=ID ')' '{' varDecl* stmt* '}'
+        'static' returnType=type name='main' '(' 'String' '[' ']' args=ID ')' '{' varDecl* stmt* '}'
     ;
 
 
@@ -79,6 +82,7 @@ type locals[boolean isArray=false]
     | valueType='boolean'
     | valueType='int'
     | valueType='String'
+    | valueType='void'
     | valueType=ID
     ;
 
