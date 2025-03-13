@@ -47,4 +47,14 @@ public abstract class AnalysisVisitor extends PreorderJmmVisitor<SymbolTable, Vo
                 message,
                 null);
     }
+    public void report(JmmNode node, String log) {
+        addReport(Report.newError(
+                Stage.SEMANTIC,
+                node.getLine(),
+                node.getColumn(),
+                log,
+                null)
+        );
+    }
+
 }

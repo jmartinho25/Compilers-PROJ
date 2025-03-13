@@ -48,7 +48,7 @@ public class JmmSymbolTableBuilder {
         }
 
         var classDecl = root.getChild(index);
-        SpecsCheck.checkArgument(Kind.CLASS_DECL.check(classDecl), () -> "Expected a class declaration: " + classDecl);
+        SpecsCheck.checkArgument(Kind.CLASS_STMT.check(classDecl), () -> "Expected a class declaration: " + classDecl);
         String className = classDecl.get("name");
         var methods = buildMethods(classDecl);
         var returnTypes = buildReturnTypes(classDecl);

@@ -6,7 +6,6 @@ import pt.up.fe.specs.util.SpecsStrings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Enum that mirrors the nodes that are supported by the AST.
@@ -14,20 +13,39 @@ import java.util.Set;
  * This enum allows to handle nodes in a safer and more flexible way that using strings with the names of the nodes.
  */
 public enum Kind {
+    REGULAR_PARAM,
+    VARARGS_PARAM,
     IMPORT_DECL,
     PROGRAM,
-    CLASS_DECL,
+    CLASS_STMT,
+    BRACKETS,
+    IF_STMT,
+    FOR_STMT,
+    WHILE_STMT,
+    EXPR_STMT,
+    ASSIGN_STMT,
+    ARRAY_ASSIGN,
+    PARENTESIS,
+    ARRAY_DECLARATION,
+    NEWCLASS,
+    ARRAY_SUBSCRIPT,
+    IMPORTED_METHOD_CALL,
+    FUNCTION_CALL,
+    LENGTH,
+    OBJECT,
+    NEGATION,
+    BINARY_OP,
+    INTEGER,
+    BOOLEAN_ID,
+    VAR_REF_EXPR,
+    INCREMENT,
+    ARRAY_INIT,
     VAR_DECL,
     TYPE,
     METHOD_DECL,
     PARAM,
     STMT,
-    ASSIGN_STMT,
-    RETURN_STMT,
-    EXPR,
-    BINARY_EXPR,
-    INTEGER_LITERAL,
-    VAR_REF_EXPR;
+    RETURN_STMT;
 
 
     private final String name;

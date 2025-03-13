@@ -78,7 +78,7 @@ methodDecl locals[boolean isPublic=false]
 
 
 type locals[boolean isArray=false]
-    : valueType='int' '[' ']' {$isArray=true;}
+    : valueType='int' op+='[' op+=']' {$isArray=true;}
     | valueType='boolean'
     | valueType='int'
     | valueType='String'
@@ -93,7 +93,7 @@ stmt
     | 'for' '(' stmt expr ';' expr ')' stmt #ForStmt
     | 'while' '(' expr ')' stmt #WhileStmt
     | expr ';' #ExprStmt
-    | var=ID '=' expr ';' #Assignment
+    | var=ID '=' expr ';' #Assign_Stmt
     | var=ID '[' expr ']' '=' expr ';' #ArrayAssign
     ;
 
