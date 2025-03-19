@@ -6,6 +6,7 @@ import pt.up.fe.specs.util.SpecsStrings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.WeakHashMap;
 
 /**
  * Enum that mirrors the nodes that are supported by the AST.
@@ -45,7 +46,13 @@ public enum Kind {
     METHOD_DECL,
     PARAM,
     STMT,
+    WHILE_STATEMENT,
+    IF_STATEMENT,
+    ASSIGNMENT,
+    METHOD_CALL,
     RETURN_STMT;
+
+
 
 
     private final String name;

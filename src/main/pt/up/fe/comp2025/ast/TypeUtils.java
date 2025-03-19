@@ -39,10 +39,69 @@ public class TypeUtils {
      * @return
      */
     public Type getExprType(JmmNode expr) {
+        var exprKind = expr.getKind();
 
-        // TODO: Update when there are new types
+        switch (exprKind) {
+            case "Integer":
+                return new Type("int", false);
+            case "BooleanId":
+                return new Type("boolean", false);
+            case "VarRefExpr":
+                return getVariableType(expr.get("name"));
+            case "BinaryOp":
+                String op = expr.get("op");
+                if (op.equals("&&") || op.equals("||") || op.equals("<") || op.equals(">")
+                        || op.equals("<=") || op.equals(">=") || op.equals("==") || op.equals("!=")) {
+                    return new Type("boolean", false);
+                } else {
+                    return new Type("int", false);
+                }
+            case "Negation":
+                return new Type("boolean", false);
+            case "FunctionCall":
+            case "ImportedMethodCall":
+                return getMethodReturnType(expr);
+            case "NewClass":
+                return new Type(expr.get("className"), false);
+            case "ArrayDeclaration":
+                return new Type("int", true);
+            case "ArraySubscript":
+                return new Type("int", false);
+            case "Length":
+                return new Type("int", false);
+            case "Object":
+                return new Type("this", false);
+            default:
+                return new Type("unknown", false);
+        }
+    }
+
+    private Type getVariableType(String varName) {
+        // TODO: Retrieve variable type from the symbol table (to be implemented)
         return new Type("int", false);
     }
 
+    private Type getMethodReturnType(JmmNode methodCall) {
+        JmmNode caller = methodCall.getChildren().getFirst();
+        Type callerType = getExprType(caller);
+
+        if (callerType.getName().equals("unknown")) {
+            return new Type("unknown", false);
+        }
+
+        // get the method declaration that matches the method name
+        var classDecl = methodCall.getAncestor(Kind.CLASS_STMT);
+        if (classDecl.isPresent()) {
+            var methodDecl = classDecl.get().getChildren(Kind.METHOD_DECL).stream()
+                    .filter(m -> m.get("name").equals(methodCall.get("methodName")))
+                    .findFirst();
+            if (methodDecl.isPresent()) {
+                var methodReturnType = methodDecl.get().getChildren(Kind.TYPE).getFirst().get("valueType");
+                return new Type(methodReturnType, false);
+            }
+        }
+
+        return new Type("unknown", false);
+    }
 
 }
