@@ -46,8 +46,8 @@ returnStmt
 ifExpr
     : 'if' '(' expr ')' stmt;
 
-//elseifExpr
- //   : 'else if' '(' expr ')' stmt;
+elseifExpr
+    : 'else if' '(' expr ')' stmt;
 
 elseExpr
     : 'else' stmt;
@@ -89,7 +89,7 @@ type locals[boolean isArray=false]
 
 stmt
     : '{' (stmt)* '}' #Brackets
-    | ifExpr /*(elseifExpr)**/ (elseExpr)? #IfStmt
+    | ifExpr (elseifExpr)* (elseExpr)? #IfStmt
     | 'for' '(' stmt expr ';' expr ')' stmt #ForStmt
     | 'while' '(' expr ')' stmt #WhileStmt
     | expr ';' #ExprStmt
