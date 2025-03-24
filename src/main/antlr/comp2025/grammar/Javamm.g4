@@ -78,12 +78,12 @@ methodDecl locals[boolean isPublic=false]
 
 
 type locals[boolean isArray=false]
-    : valueType='int' op+='[' op+=']' {$isArray=true;}
-    | valueType='boolean'
-    | valueType='int'
-    | valueType='String'
-    | valueType='void'
-    | valueType=ID
+    : valueType='int' op+='[' op+=']' {$isArray=true;} #ArrayType
+    | valueType='boolean' #BooleanType
+    | valueType='int' #IntType
+    | valueType='String' #StringType
+    | valueType='void' #VoidType
+    | valueType=ID #ObjectType
     ;
 
 
@@ -93,12 +93,14 @@ stmt
     | 'for' '(' stmt expr ';' expr ')' stmt #ForStmt
     | 'while' '(' expr ')' stmt #WhileStmt
     | expr ';' #ExprStmt
-    | var=ID '=' expr ';' #Assign_Stmt
-    | var=ID '[' expr ']' '=' expr ';' #ArrayAssign
+    | name=ID '=' expr ';' #Assign_Stmt
+    | name=ID '[' expr ']' '=' expr ';' #ArrayAssign
+    | expr '[' expr ']' '=' value=expr ';' #ArrayIndexStatement
     ;
 
 expr
-    : '(' expr ')' #Parentesis
+    : '[' (info+=expr (',' info+=expr)*)? ']' #ArrayInit
+    |'(' expr ')' #Parentesis
     | 'new' 'int' '[' expr ']' #ArrayDeclaration
     | 'new' className=ID '(' (expr (',' expr)*)? ')' #NewClass
     | expr '[' expr ']' #ArraySubscript
@@ -118,7 +120,6 @@ expr
     | 'false' #BooleanId
     | name=ID #VarRefExpr
     | ID op=('++' | '--') #Increment
-    | '[' expr (',' expr)* ']' #ArrayInit
     ;
 
 

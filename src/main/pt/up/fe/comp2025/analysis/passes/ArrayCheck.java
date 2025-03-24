@@ -36,6 +36,7 @@ public class ArrayCheck extends AnalysisVisitor {
         addVisit(Kind.IF_STATEMENT, this::visitIfStatement);
         addVisit(Kind.ASSIGNMENT, this::visitAssignment);
         addVisit(Kind.METHOD_CALL, this::visitMethodCall);
+        addVisit(Kind.ARRAY_INIT, this::visitArrayInit);
     }
 
     private Void visitWhileStatement(JmmNode whileStmt, SymbolTable table) {
@@ -146,6 +147,41 @@ public class ArrayCheck extends AnalysisVisitor {
         }
         return null;
     }
+
+    private Void visitArrayInit(JmmNode arrayInit, SymbolTable table) {
+        String parentID = arrayInit.getParent().get("name");
+        System.out.println(arrayInit);
+        Symbol foundSymbol = table.getLocalVariables(currentMethod).stream()
+                .filter(symbol -> symbol.getName().equals(parentID))
+                .findFirst()
+                .orElse(null);
+        if (foundSymbol != null)
+            if (!foundSymbol.getType().isArray())
+                report(arrayInit, "Symbol " + foundSymbol.getName() + " is not of type array");
+
+
+        if (arrayInit.getKind().equals("ArrayInitExpr")) {
+            System.out.println("ArrayInitExpr found.");
+
+            List<JmmNode> children = arrayInit.getChildren();
+            if (children.isEmpty()) {
+                report(arrayInit, "Array initialization cannot be empty");
+            }
+
+            for (JmmNode element : children) {
+                Type type = getExpressionType(element, table);
+                if (type == null || !type.getName().equals("int")) {
+                    report(arrayInit, "Array literals must have integer elements");
+                }
+            }
+        } else {
+            report(arrayInit, "Invalid array initialization syntax. Use 'new int[] {10, 20}' instead.");
+        }
+
+        return null;
+    }
+
+
 
 
 }

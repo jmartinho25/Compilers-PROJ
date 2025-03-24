@@ -65,6 +65,8 @@ public class TypeUtils {
                 return new Type(expr.get("className"), false);
             case "ArrayDeclaration":
                 return new Type("int", true);
+            case "ArrayInit":
+                return new Type("int", true);
             case "ArraySubscript":
                 return new Type("int", false);
             case "Length":
