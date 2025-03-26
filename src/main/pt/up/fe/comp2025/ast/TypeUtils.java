@@ -47,7 +47,7 @@ public class TypeUtils {
             case "BooleanId":
                 return new Type("boolean", false);
             case "VarRefExpr":
-                return getVariableType(expr.get("name"));
+                return getVariableType(expr);
             case "BinaryOp":
                 String op = expr.get("op");
                 if (op.equals("&&") || op.equals("||") || op.equals("<") || op.equals(">")
@@ -78,8 +78,22 @@ public class TypeUtils {
         }
     }
 
-    private Type getVariableType(String varName) {
-        // TODO: Retrieve variable type from the symbol table (to be implemented)
+    private Type getVariableType(JmmNode varRef) {
+        var classDecl = varRef.getAncestor(Kind.CLASS_STMT);
+        if (classDecl.isPresent()) {
+            var varDecl = classDecl.get().getDescendants(Kind.VAR_DECL).stream().filter(v -> v.get("name").equals(varRef.get("name"))).findFirst();
+            if (varDecl.isPresent()) {
+                return new Type(varDecl.get().getChildren(Kind.TYPE).getFirst().get("valueType"), false);
+            }
+        }
+
+        if (varRef.getAncestor(Kind.PROGRAM).get().getDescendants(Kind.PARAM).stream().anyMatch(p -> p.get("name").equals(varRef.get("name")))) {
+            var param = varRef.getAncestor(Kind.PROGRAM).get().getDescendants(Kind.PARAM).stream().filter(p -> p.get("name").equals(varRef.get("name"))).findFirst();
+            if (param.isPresent()) {
+                return new Type(param.get().getChildren(Kind.TYPE).getFirst().get("valueType"), false);
+            }
+        }
+
         return new Type("int", false);
     }
 

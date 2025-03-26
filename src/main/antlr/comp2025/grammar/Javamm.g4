@@ -93,7 +93,7 @@ stmt
     | 'for' '(' stmt expr ';' expr ')' stmt #ForStmt
     | 'while' '(' expr ')' stmt #WhileStmt
     | expr ';' #ExprStmt
-    | name=ID '=' expr ';' #Assign_Stmt
+    | name=ID '=' expr ';' #AssignStmt
     | name=ID '[' expr ']' '=' expr ';' #ArrayAssign
     | expr '[' expr ']' '=' value=expr ';' #ArrayIndexStatement
     ;

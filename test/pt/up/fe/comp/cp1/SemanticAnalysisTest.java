@@ -79,6 +79,7 @@ public class SemanticAnalysisTest {
     public void objectAssignmentPassImports() {
         var result = TestUtils.analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ObjectAssignmentPassImports.jmm"));
         TestUtils.noErrors(result);
+        System.out.println(result.getReports());
     }
 
     @Test
@@ -104,6 +105,7 @@ public class SemanticAnalysisTest {
         var result = TestUtils
                 .analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/CallToMethodAssumedInExtends.jmm"));
         TestUtils.noErrors(result);
+        System.out.println(result.getReports());
     }
 
     @Test
@@ -156,6 +158,8 @@ public class SemanticAnalysisTest {
         var result = TestUtils
                 .analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ArrayInit.jmm"));
         TestUtils.noErrors(result);
+
+        System.out.println(result.getReports());
     }
 
     @Test
@@ -163,7 +167,7 @@ public class SemanticAnalysisTest {
         var result = TestUtils
                 .analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ArrayInitWrong1.jmm"));
         TestUtils.mustFail(result);
-        System.out.println(result.getReports());
+
     }
 
     @Test
@@ -171,7 +175,7 @@ public class SemanticAnalysisTest {
         var result = TestUtils
                 .analyse(SpecsIo.getResource("pt/up/fe/comp/cp1/semanticanalysis/ArrayInitWrong2.jmm"));
         TestUtils.mustFail(result);
-        System.out.println(result.getReports());
+
     }
 
 

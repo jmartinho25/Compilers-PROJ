@@ -8,6 +8,7 @@ import pt.up.fe.comp2025.analysis.AnalysisVisitor;
 import pt.up.fe.comp2025.ast.Kind;
 
 import java.sql.SQLOutput;
+import java.util.Optional;
 
 public class CheckMethodCalls extends AnalysisVisitor {
     public CheckMethodCalls() {
@@ -20,7 +21,45 @@ public class CheckMethodCalls extends AnalysisVisitor {
     }
 
     private Void visitMethodCall(JmmNode methodCall, SymbolTable table) {
-        // TODO: Implement method call checks
+        // Get the method name
+        var methodName = methodCall.get("methodName");
+
+        // Get the class declaration
+        var classDecl = methodCall.getAncestor(Kind.CLASS_STMT).orElse(null);
+        if (classDecl == null) {
+            addReport(Report.newError(
+                    Stage.SEMANTIC,
+                    methodCall.getLine(),
+                    methodCall.getColumn(),
+                    "Invalid method call: method call not inside a class",
+                    null)
+            );
+            return null;
+        }
+
+        // Check if the method is declared in the current class
+        var methodDecl = classDecl.getDescendants(Kind.METHOD_DECL)
+                .stream()
+                .filter(node -> node.get("name").equals(methodName))
+                .findFirst()
+                .orElse(null);
+
+        if (methodDecl == null) {
+            // Check if the method is declared in the superclass
+            var superClass = table.getSuper();
+            if (superClass != null && !superClass.isEmpty()) {
+                // Assume the method exists in the superclass
+                return null;
+            }
+
+            addReport(Report.newError(
+                    Stage.SEMANTIC,
+                    methodCall.getLine(),
+                    methodCall.getColumn(),
+                    "Invalid method call: method '" + methodName + "' not declared",
+                    null)
+            );
+        }
 
         return null;
     }
@@ -115,73 +154,84 @@ public class CheckMethodCalls extends AnalysisVisitor {
                 return null;
             }
 
-            addReport(Report.newError(
-                    Stage.SEMANTIC,
-                    importedMethodCall.getLine(),
-                    importedMethodCall.getColumn(),
-                    "Invalid method call: method '" + methodName + "' not declared",
-                    null)
-            );
-            return null;
+            // if we still haven't found the method declaration and the class is imported, or extends an imported one, assume it's correct
+            var varClassDecl = importedMethodCall.getAncestor(Kind.PROGRAM).get().getDescendants(Kind.CLASS_STMT).stream().filter(node -> node.get("name").equals(importVarType)).findFirst().get();
+            var superClass = varClassDecl.hasAttribute("superClass") ? varClassDecl.get("superClass") : null;
+            if (superClass != null && importedMethodCall.getAncestor(Kind.IMPORT_DECL).stream().anyMatch(node -> node.get("ID").equals(superClass))) {
+                return null;
+            }
+
+            if (superClass == null) {
+                addReport(Report.newError(
+                        Stage.SEMANTIC,
+                        importedMethodCall.getLine(),
+                        importedMethodCall.getColumn(),
+                        "Invalid method call: method '" + methodName + "' not declared",
+                        null)
+                );
+                return null;
+            }
         }
 
-        // Ensure method has parameters
-        var param = methodDecl.getChildren(Kind.REGULAR_PARAM).stream().findFirst().orElse(null);
-        if (param == null) {
-            return null; // No parameters to check
+        if (methodDecl != null) {
+
+            // Ensure method has parameters
+            var param = methodDecl.getChildren(Kind.REGULAR_PARAM).stream().findFirst().orElse(null);
+            if (param == null) {
+                return null; // No parameters to check
+            }
+
+            var parameterTypeNode = param.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
+            if (parameterTypeNode == null) {
+                return null; // No parameter type to check
+            }
+
+            var parameterType = parameterTypeNode.get("valueType");
+
+            var argument = importedMethodCall.getChildren().stream().findFirst().orElse(null);
+            if (argument == null) {
+                return null; // No arguments provided
+            }
+
+            var currentMethodDecl = importedMethodCall.getAncestor(Kind.METHOD_DECL).orElse(null);
+            if (currentMethodDecl == null) {
+                return null; // Not inside a method
+            }
+
+            var varDecl = currentMethodDecl.getChildren(Kind.VAR_DECL)
+                    .stream()
+                    .filter(node -> node.get("name").equals(argument.get("name")))
+                    .findFirst()
+                    .orElse(null);
+
+            if (varDecl == null) {
+                addReport(Report.newError(
+                        Stage.SEMANTIC,
+                        importedMethodCall.getLine(),
+                        importedMethodCall.getColumn(),
+                        "Invalid method call: argument variable '" + argument.get("name") + "' is not declared",
+                        null)
+                );
+                return null;
+            }
+
+            var variableTypeNode = varDecl.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
+            if (variableTypeNode == null) {
+                return null; // No type information for the variable
+            }
+
+            var variableType = variableTypeNode.get("valueType");
+
+            if (!variableType.equals(parameterType)) {
+                addReport(Report.newError(
+                        Stage.SEMANTIC,
+                        importedMethodCall.getLine(),
+                        importedMethodCall.getColumn(),
+                        "Invalid method call: parameter type '" + parameterType + "' does not match variable type '" + variableType + "'",
+                        null)
+                );
+            }
         }
-
-        var parameterTypeNode = param.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
-        if (parameterTypeNode == null) {
-            return null; // No parameter type to check
-        }
-
-        var parameterType = parameterTypeNode.get("valueType");
-
-        var argument = importedMethodCall.getChildren().stream().findFirst().orElse(null);
-        if (argument == null) {
-            return null; // No arguments provided
-        }
-
-        var currentMethodDecl = importedMethodCall.getAncestor(Kind.METHOD_DECL).orElse(null);
-        if (currentMethodDecl == null) {
-            return null; // Not inside a method
-        }
-
-        var varDecl = currentMethodDecl.getChildren(Kind.VAR_DECL)
-                .stream()
-                .filter(node -> node.get("name").equals(argument.get("name")))
-                .findFirst()
-                .orElse(null);
-
-        if (varDecl == null) {
-            addReport(Report.newError(
-                    Stage.SEMANTIC,
-                    importedMethodCall.getLine(),
-                    importedMethodCall.getColumn(),
-                    "Invalid method call: argument variable '" + argument.get("name") + "' is not declared",
-                    null)
-            );
-            return null;
-        }
-
-        var variableTypeNode = varDecl.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
-        if (variableTypeNode == null) {
-            return null; // No type information for the variable
-        }
-
-        var variableType = variableTypeNode.get("valueType");
-
-        if (!variableType.equals(parameterType)) {
-            addReport(Report.newError(
-                    Stage.SEMANTIC,
-                    importedMethodCall.getLine(),
-                    importedMethodCall.getColumn(),
-                    "Invalid method call: parameter type '" + parameterType + "' does not match variable type '" + variableType + "'",
-                    null)
-            );
-        }
-
         return null;
     }
 }

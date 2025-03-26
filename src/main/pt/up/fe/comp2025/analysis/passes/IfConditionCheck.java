@@ -22,10 +22,6 @@ public class IfConditionCheck extends AnalysisVisitor {
          * if not boolean, report
          */
 
-        System.out.println("começar");
-        System.out.println(ifStmt);
-        System.out.println(ifStmt.getChildren());
-
         var ifExpr = ifStmt.getChildren().getFirst().getChildren().getFirst();
 
         var typeUtils = new TypeUtils(table);
