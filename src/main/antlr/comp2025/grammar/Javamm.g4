@@ -101,9 +101,9 @@ stmt
 expr
     : '[' (info+=expr (',' info+=expr)*)? ']' #ArrayInit
     |'(' expr ')' #Parentesis
+    | expr '[' expr ']' #ArraySubscript
     | 'new' 'int' '[' expr ']' #ArrayDeclaration
     | 'new' className=ID '(' (expr (',' expr)*)? ')' #NewClass
-    | expr '[' expr ']' #ArraySubscript
     | importID=ID '.' methodName=ID '(' (expr (',' expr)*)? ')' #ImportedMethodCall
     | expr '.' methodName=ID '(' (expr (',' expr)*)? ')' #FunctionCall
     | expr '.' 'length' #Length

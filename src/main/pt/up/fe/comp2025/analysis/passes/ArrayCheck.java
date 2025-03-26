@@ -60,7 +60,25 @@ public class ArrayCheck extends AnalysisVisitor {
 
     private  Void visitMethodDecl(JmmNode methodDecl, SymbolTable table) {
         currentMethod = methodDecl.get("name");
+        List<JmmNode> params = methodDecl.getChildren(Kind.PARAM);
+        validateVarargsPosition(params);
         return null;
+    }
+
+    private void validateVarargsPosition(List<JmmNode> params) {
+        boolean varargsFound = false;
+        for (int i = 0; i < params.size(); i++) {
+            JmmNode param = params.get(i);
+
+            if (param.getKind().equals("VarargsParam")) {
+                if (varargsFound || i != params.size() - 1) {
+
+                    report(param,"Varargs must be the last parameter");
+                }
+                varargsFound = true;
+            }
+        }
+
     }
 
     private Void visitMethodCall(JmmNode methodCall, SymbolTable table) {
@@ -81,10 +99,10 @@ public class ArrayCheck extends AnalysisVisitor {
         Type arrayType = getExpressionType(array, table);
         Type indexType = getExpressionType(index, table);
 
-        if (!arrayType.isArray()) {
+        if (arrayType==null||!arrayType.isArray()) {
             report(array, "Array access on non-array type");
         }
-        if (!indexType.getName().equals("int")) {
+        if (indexType==null||!indexType.getName().equals("int")) {
             report(index, "Array index must be an integer");
         }
         return null;
@@ -99,6 +117,7 @@ public class ArrayCheck extends AnalysisVisitor {
         return null;
     }
     private Type getExpressionType(JmmNode expr, SymbolTable table) {
+        if(expr==null) return null;
         switch (expr.getKind()) {
             case "Integer":
                 return new Type("int", false);
@@ -107,8 +126,16 @@ public class ArrayCheck extends AnalysisVisitor {
             case "VarRefExpr":
                 return getVarType(expr.get("name"), table);
             case "ArraySubscript":
-                return new Type("int", false);
+                JmmNode array = expr.getChildren().get(0);
+                Type arrayType=getExpressionType(array, table);
+
+                if (arrayType != null && arrayType.isArray()) {
+                    return new Type(arrayType.getName(), false);
+                }
+                return null;
             case "ArrayDeclaration":
+                return new Type("int", true);
+            case "ArrayInit":
                 return new Type("int", true);
             default:
                 return null;
@@ -116,15 +143,16 @@ public class ArrayCheck extends AnalysisVisitor {
     }
     private Type getVarType(String varName, SymbolTable table) {
 
-        for (Symbol localVar : table.getLocalVariables(currentMethod)) {
-            if (localVar.getName().equals(varName)) {
-                return localVar.getType();
+        for (Symbol local : table.getLocalVariables(currentMethod)) {
+            if (local.getName().equals(varName)) {
+                return local.getType();
             }
         }
+
         // Check parameters
         for (Symbol param : table.getParameters(currentMethod)) {
             if (param.getName().equals(varName)) {
-                return param.getType();
+                return new Type(param.getType().getName(), true);
             }
         }
         // Check fields
