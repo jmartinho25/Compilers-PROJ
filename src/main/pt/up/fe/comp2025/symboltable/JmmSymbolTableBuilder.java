@@ -93,7 +93,10 @@ public class JmmSymbolTableBuilder {
             var name = method.get("name");
             var params = method.getChildren(PARAM).stream()
                     // TODO: When you support new types, this code has to be updated
-                    .map(param -> new Symbol(TypeUtils.convertType(param.getChild(0)), param.get("name")))
+                    .map(param -> {
+                        var typeNode=param.getObject("returnType", JmmNode.class);
+                        return new Symbol(TypeUtils.convertType(typeNode), param.get("name"));
+                    })
                     .toList();
 
             System.out.println(params);

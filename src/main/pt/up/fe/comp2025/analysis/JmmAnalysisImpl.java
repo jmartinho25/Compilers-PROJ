@@ -39,6 +39,8 @@ public class JmmAnalysisImpl implements JmmAnalysis {
         var symbolTableBuilder = new JmmSymbolTableBuilder();
         SymbolTable table = symbolTableBuilder.build(rootNode);
 
+        System.out.println(table);
+
         List<Report> reports = symbolTableBuilder.getReports();
 
         return new JmmSemanticsResult(parserResult, table, reports);
