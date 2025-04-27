@@ -1,0 +1,6 @@
+// DuplicateParams.jmm
+class TestClass {
+    public int test(int x, int x) { // Deve gerar erro
+        return x;
+    }
+}

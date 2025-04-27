@@ -1,0 +1,5 @@
+// DuplicateMethods.jmm
+class TestClass {
+    public int test() { return 0; }
+    public int test() { return 1; } // Deve gerar erro
+}

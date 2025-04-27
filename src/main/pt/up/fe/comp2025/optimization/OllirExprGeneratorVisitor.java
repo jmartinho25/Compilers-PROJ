@@ -35,15 +35,15 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         addVisit(VAR_REF_EXPR, this::visitVarRef);
         addVisit(BINARY_OP, this::visitBinExpr);
         addVisit(INTEGER, this::visitInteger);
-
-//        setDefaultVisit(this::defaultVisit);
+        // Add default visitor for any nodes we don't explicitly handle
+        setDefaultVisit(this::defaultVisit);
     }
-
 
     private OllirExprResult visitInteger(JmmNode node, Void unused) {
         var intType = TypeUtils.newIntType();
         String ollirIntType = ollirTypes.toOllirType(intType);
-        String code = node.get("value") + ollirIntType;
+        String value = node.hasAttribute("value") ? node.get("value") : "0"; // Default to 0 if no value provided
+        String code = value + ollirIntType;
         return new OllirExprResult(code);
     }
 
@@ -95,11 +95,6 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
      * @return
      */
     private OllirExprResult defaultVisit(JmmNode node, Void unused) {
-
-        for (var child : node.getChildren()) {
-            visit(child);
-        }
-
         return OllirExprResult.EMPTY;
     }
 

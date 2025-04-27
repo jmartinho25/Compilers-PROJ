@@ -71,9 +71,9 @@ varDecl locals[boolean isArray=false]
 
 methodDecl locals[boolean isPublic=false]
     : (PUBLIC {$isPublic=true;})?
-        returnType=type name=ID '(' (param (',' param)*)? ')' '{' varDecl* stmt* returnStmt '}'
+        returnType=type name=ID '(' (param (',' param)*)? ')' '{' varDecl* stmt* returnStmt '}'  #RegularMethod
     | (PUBLIC {$isPublic=true;})?
-        'static' returnType=type name='main' '(' 'String' '[' ']' args=ID ')' '{' varDecl* stmt* '}'
+        'static' returnType=type name='main' '(' 'String' '[' ']' args=ID ')' '{' varDecl* stmt* '}' #MainMethod
     ;
 
 

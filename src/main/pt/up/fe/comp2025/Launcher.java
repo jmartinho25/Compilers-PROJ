@@ -33,8 +33,8 @@ public class Launcher {
         TestUtils.noErrors(parserResult.getReports());
 
         // Print AST
-        //System.out.println("AST:");
-        //System.out.println(parserResult.getRootNode().toTree());
+        System.out.println("AST:");
+        System.out.println(parserResult.getRootNode().toTree());
 
 
         // Semantic Analysis stage
@@ -44,6 +44,7 @@ public class Launcher {
 
 
         // Optimization stage
+        /*
         JmmOptimizationImpl ollirGen = new JmmOptimizationImpl();
         OllirResult ollirResult = ollirGen.toOllir(semanticsResult);
         TestUtils.noErrors(ollirResult.getReports());
@@ -55,6 +56,7 @@ public class Launcher {
         JasminBackendImpl jasminGen = new JasminBackendImpl();
         JasminResult jasminResult = jasminGen.toJasmin(ollirResult);
         TestUtils.noErrors(jasminResult.getReports());
+        */
 
         // Print Jasmin code
         //System.out.println(jasminResult.getJasminCode());

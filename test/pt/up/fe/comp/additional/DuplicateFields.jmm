@@ -1,0 +1,5 @@
+// DuplicateFields.jmm
+class TestClass {
+    int x;
+    int x; // Deve gerar erro
+}

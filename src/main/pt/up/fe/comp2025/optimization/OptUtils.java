@@ -38,22 +38,38 @@ public class OptUtils {
     }
 
 
-    public String toOllirType(JmmNode typeNode) {
+    public static String toOllirType(JmmNode typeNode) {
 
         TYPE.checkOrThrow(typeNode);
 
-        return toOllirType(types.convertType(typeNode));
+        if (typeNode.getKind().equals("VoidType")) {
+            return ".V";
+        }
+
+
+        String typeName = toOllirType(typeNode.get("name"));
+        if (typeNode.get("isArray").equals("true")) {
+            typeName = ".array" + typeName;
+        }
+
+        return typeName;
     }
 
-    public String toOllirType(Type type) {
+    public static String toOllirType(Type type) {
+        if(type.isArray()) {
+            return ".array"+toOllirType(type.getName());
+        }
         return toOllirType(type.getName());
     }
 
-    private String toOllirType(String typeName) {
+    private static String toOllirType(String typeName) {
 
         String type = "." + switch (typeName) {
             case "int" -> "i32";
-            default -> throw new NotImplementedException(typeName);
+            case "boolean" -> "bool";
+            case "String" -> "String";
+            case "void" -> "V";
+            default->typeName;
         };
 
         return type;
