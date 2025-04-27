@@ -9,10 +9,7 @@ import pt.up.fe.comp2025.ast.Kind;
 import pt.up.fe.comp2025.ast.TypeUtils;
 import pt.up.fe.specs.util.SpecsCheck;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static pt.up.fe.comp2025.ast.Kind.*;
 import static pt.up.fe.comp2025.ast.TypeUtils.convertType;
@@ -41,6 +38,7 @@ public class JmmSymbolTableBuilder {
 
         // TODO: After your grammar supports more things inside the program (e.g., imports) you will have to change this
         var imports = buildImports(root);
+        checkDuplicateImports(imports);
         var index = imports.isEmpty() ? 0 : imports.size();
         if (index >= root.getNumChildren()) {
             reports.add(newError(root, "Expected a class declaration"));
@@ -51,11 +49,20 @@ public class JmmSymbolTableBuilder {
         SpecsCheck.checkArgument(Kind.CLASS_STMT.check(classDecl), () -> "Expected a class declaration: " + classDecl);
         String className = classDecl.get("name");
         var methods = buildMethods(classDecl);
+        checkDuplicateMethods(methods);
         var returnTypes = buildReturnTypes(classDecl);
         var params = buildParams(classDecl);
+        for (Map.Entry<String, List<Symbol>> entry : params.entrySet()) {
+            checkDuplicateParams(entry.getValue());
+        }
         var locals = buildLocals(classDecl);
         String superClass=classDecl.hasAttribute("superClass") ? classDecl.get("superClass") : null;
         var fields = buildFields(classDecl);
+        checkDuplicateFields(fields);
+
+        if(!reports.isEmpty()){
+            throw new RuntimeException("Symbol table building failed with errors: " + reports);
+        }
 
 
         return new JmmSymbolTable(className,superClass, imports, methods, returnTypes, params, locals, fields);
@@ -117,6 +124,16 @@ public class JmmSymbolTableBuilder {
                     .map(varDecl -> new Symbol(TypeUtils.convertType(varDecl.getChild(0)), varDecl.get("name")))
                     .toList();
 
+            // Check for duplicate local variables
+            Set<String> localNames = new HashSet<>();
+            for (Symbol local : locals) {
+                if (!localNames.add(local.getName())) {
+                    reports.add(newError(method,
+                            "Duplicate local variable '" + local.getName() +
+                                    "' in method '" + name + "'"));
+                }
+            }
+
 
             map.put(name, locals);
         }
@@ -146,6 +163,51 @@ public class JmmSymbolTableBuilder {
                 .map(varDecl -> new Symbol(TypeUtils.convertType(varDecl.getChild(0)), varDecl.get("name")))
                 .toList();
     }
+
+
+    private void checkDuplicateFields(List<Symbol> fields) {
+        Map<String, Symbol> fieldMap = new HashMap<>();
+        for(Symbol field:fields){
+            if (fieldMap.containsKey(field.getName())) {
+                reports.add(Report.newError(Stage.SEMANTIC, -1, -1, "Duplicate field declaration: " + field.getName(), null));
+            }
+            fieldMap.put(field.getName(), field);
+
+        }
+    }
+
+    private void checkDuplicateMethods(List<String> methods) {
+        Map<String, String> methodMap = new HashMap<>();
+        for(String method:methods){
+            if (methodMap.containsKey(method)) {
+                reports.add(Report.newError(Stage.SEMANTIC, -1, -1, "Duplicate method declaration: " + method, null));
+            }
+            methodMap.put(method, method);
+
+        }
+    }
+
+    private void checkDuplicateParams(List<Symbol> params) {
+        Map<String, Symbol> paramMap = new HashMap<>();
+        for (Symbol param : params) {
+            if (paramMap.containsKey(param.getName())) {
+                reports.add(Report.newError(Stage.SEMANTIC, -1, -1, "Duplicate parameter declaration: " + param.getName(), null));
+            }
+            paramMap.put(param.getName(), param);
+        }
+    }
+
+    private void checkDuplicateImports(List<String> imports) {
+        Map<String, String> importMap = new HashMap<>();
+        for (String importPath : imports) {
+            if (importMap.containsKey(importPath)) {
+                reports.add(Report.newError(Stage.SEMANTIC, -1, -1, "Duplicate import declaration: " + importPath, null));
+            }
+            importMap.put(importPath, importPath);
+
+        }
+    }
+
 
 
 }
