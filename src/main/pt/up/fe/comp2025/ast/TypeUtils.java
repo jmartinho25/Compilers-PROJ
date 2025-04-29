@@ -21,6 +21,10 @@ public class TypeUtils {
         return new Type("int", false);
     }
 
+    public static Type newBooleanType() {
+        return new Type("boolean", false);
+    }
+
     public static Type convertType(JmmNode typeNode) {
 
         // TODO: When you support new types, this must be updated

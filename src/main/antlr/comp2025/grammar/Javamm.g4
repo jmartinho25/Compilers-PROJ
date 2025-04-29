@@ -115,9 +115,8 @@ expr
     | expr op=('<=' | '>=' | '==' | '!=') expr #BinaryOp
     | expr op='&&' expr #BinaryOp
     | expr op='||' expr #BinaryOp
-    | INTEGER #Integer
-    | 'true' #BooleanId
-    | 'false' #BooleanId
+    | value=INTEGER #Integer
+    | value=('true' | 'false') #BooleanId
     | name=ID #VarRefExpr
     | ID op=('++' | '--') #Increment
     ;

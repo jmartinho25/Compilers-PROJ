@@ -79,7 +79,15 @@ public class CheckMethodCalls extends AnalysisVisitor {
 
         // Handle case where importVarDecl is null
         if (importVarDecl == null) {
-            addReport(Report.newError(
+            // if it's an imported library, no problem
+            var importDecl = importedMethodCall.getAncestor(Kind.PROGRAM)
+                    .get()
+                    .getDescendants(Kind.IMPORT_DECL)
+                    .stream()
+                    .filter(node -> node.get("ID").equals(importId))
+                    .findFirst()
+                    .orElse(null);
+            if (importDecl == null) addReport(Report.newError(
                     Stage.SEMANTIC,
                     importedMethodCall.getLine(),
                     importedMethodCall.getColumn(),

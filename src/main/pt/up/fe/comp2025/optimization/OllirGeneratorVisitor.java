@@ -6,6 +6,7 @@ import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2025.ast.TypeUtils;
 
+import java.sql.SQLOutput;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -46,6 +47,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
     @Override
     protected void buildVisitor() {
+        addVisit(EXPR_STMT, this::visitExpressions);
         addVisit(PROGRAM, this::visitProgram);
         addVisit(CLASS_STMT, this::visitClass);
         addVisit(METHOD_DECL, this::visitMethodDecl);
@@ -66,27 +68,31 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         return "";
     }
 
+    private String visitExpressions(JmmNode node, Void unused) {
+        System.out.println("oi3");
+        return exprVisitor.visit(node).getCode();
+    }
 
     private String visitAssignStmt(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
-        
+
         // Get variable name and expression to assign
         String varName = node.get("name");
         JmmNode valueExpr = node.getChild(0);
         OllirExprResult valueResult = exprVisitor.visit(valueExpr);
-        
+
         code.append(valueResult.getComputation());
-        
+
         // Try to find the variable in local variables, parameters, and fields
         Type varType = null;
-        
+
         // Check local variables
         varType = table.getLocalVariables(methodName).stream()
                 .filter(symbol -> symbol.getName().equals(varName))
                 .map(symbol -> symbol.getType())
                 .findFirst()
                 .orElse(null);
-                
+
         // If not in locals, check parameters
         if (varType == null) {
             varType = table.getParameters(methodName).stream()
@@ -95,7 +101,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                     .findFirst()
                     .orElse(null);
         }
-        
+
         // If not in parameters, check fields
         if (varType == null) {
             varType = table.getFields().stream()
@@ -104,23 +110,32 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                     .findFirst()
                     .orElse(null);
         }
-        
+
         // If still not found, try to infer from the rhs expression
         if (varType == null) {
             varType = types.getExprType(valueExpr);
         }
-        
+
         // Default to int if we still can't determine the type
         if (varType == null) {
             varType = TypeUtils.newIntType();
         }
-        
+
         String ollirType = ollirTypes.toOllirType(varType);
-        
+
+
+
         boolean isField = table.getFields().stream()
                 .anyMatch(field -> field.getName().equals(varName));
-        
-        if (isField) {
+
+        if (varType.isArray()) {
+            // Generate code for array size
+            String arraySize = exprVisitor.visit(valueExpr.getChild(0)).getCode();
+            code.append(varName).append(ollirType)
+                    .append(SPACE).append(ASSIGN).append(ollirType)
+                    .append(SPACE).append("new(array, ").append(arraySize).append(").array").append(ollirType)
+                    .append(END_STMT);
+        } else if (isField) {
             // Use putfield for field assignment
             code.append("putfield(this, \"")
                 .append(varName)
@@ -139,7 +154,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(valueResult.getCode())
                 .append(END_STMT);
         }
-        
+
         return code.toString();
     }
 
@@ -375,7 +390,6 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
      * @return
      */
     private String defaultVisit(JmmNode node, Void unused) {
-
         for (var child : node.getChildren()) {
             visit(child);
         }
