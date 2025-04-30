@@ -90,9 +90,20 @@ public class BinaryCheckTypes extends AnalysisVisitor {
                     case "<", ">", "<=", ">=", "&&", "||", "==", "!=" -> new Type("boolean", false);
                     case null, default -> null;
                 };
-
+            case "ArraySubscript":
+                // Para acesso a arrays (array[index]), retornamos o tipo do elemento do array
+                JmmNode arrayExpr = expr.getChildren().get(0);
+                Type arrayType = getExpressionType(arrayExpr, table);
+                if (arrayType != null && arrayType.isArray()) {
+                    // O tipo do elemento é o mesmo do array, mas sem ser array
+                    return new Type(arrayType.getName(), false);
+                }
+                return new Type("int", false); // Valor padrão para arrays de inteiros
+            case "ArrayDeclaration":
+                // Para declarações de array (new int[size]), retornamos array de inteiros
+                return new Type("int", true);
             default:
-                return null;
+                return new Type("int", false); // Valor padrão para evitar NullPointerException
         }
     }
     private Type getVarType(String varName, SymbolTable table) {

@@ -29,7 +29,8 @@ public class JmmAnalysisImpl implements JmmAnalysis {
      * @return
      */
     private List<AnalysisVisitor> buildPasses(SymbolTable table) {
-        return List.of(new UndeclaredVariable(), new BinaryCheckTypes(),new ArrayCheck(), new CheckVararg(), new CheckMethodCalls(), new IfConditionCheck(),new CheckReturnTypes(), new AssignmentCheck());
+        return List.of(new UndeclaredVariable(), new ArrayCheck(), new CheckVararg(), new CheckMethodCalls(), 
+                       new IfConditionCheck(), new BinaryCheckTypes(), new CheckReturnTypes(), new AssignmentCheck());
     }
 
     @Override

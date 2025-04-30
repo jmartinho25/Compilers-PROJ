@@ -134,7 +134,32 @@ public class ArrayCheck extends AnalysisVisitor {
                 return new Type("int", true);
             case "ArrayInit":
                 return new Type("int", true);
+            // Adicionando suporte para operações binárias
+            case "BinaryOp":
+                String op = expr.get("op");
+                // Operações de comparação sempre retornam boolean
+                if (op.equals("<") || op.equals(">") || op.equals("<=") || op.equals(">=") || 
+                    op.equals("==") || op.equals("!=") || op.equals("&&") || op.equals("||")) {
+                    return new Type("boolean", false);
+                }
+                // Para operações aritméticas, o tipo depende dos operandos
+                else if (op.equals("+") || op.equals("-") || op.equals("*") || op.equals("/")) {
+                    return new Type("int", false);
+                }
+                return null;
+            // Também podemos adicionar outros tipos comuns em condições
+            case "MethodCall":
+            case "ImportedMethodCall":
+                // Para simplificar, assumimos que o método retorna um boolean se usado em uma condição
+                return new Type("boolean", false);
             default:
+                // Se não conseguirmos determinar o tipo, vamos assumir booleano para condições
+                // já que estamos analisando contextos de if/while
+                if (expr.getParent() != null && 
+                   (expr.getParent().getKind().equals("WHILE_STMT") || 
+                    expr.getParent().getKind().equals("IF_STATEMENT"))) {
+                    return new Type("boolean", false);
+                }
                 return null;
         }
     }

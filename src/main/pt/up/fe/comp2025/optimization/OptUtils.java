@@ -15,26 +15,42 @@ public class OptUtils {
 
 
     private final AccumulatorMap<String> temporaries;
+    private final AccumulatorMap<String> labels; // Para armazenar diferentes tipos de labels
 
     private final TypeUtils types;
 
     public OptUtils(TypeUtils types) {
         this.types = types;
         this.temporaries = new AccumulatorMap<>();
+        this.labels = new AccumulatorMap<>();
     }
 
 
     public String nextTemp() {
-
         return nextTemp("tmp");
     }
 
     public String nextTemp(String prefix) {
-
         // Subtract 1 because the base is 1
         var nextTempNum = temporaries.add(prefix) - 1;
-
         return prefix + nextTempNum;
+    }
+    
+    // Métodos para gerar labels para controle de fluxo no OLLIR
+    public String nextIfLabel() {
+        return "if_" + labels.add("if");
+    }
+    
+    public String nextEndLabel() {
+        return "end_" + labels.add("end");
+    }
+    
+    public String nextBodyLabel() {
+        return "body_" + labels.add("body");
+    }
+    
+    public String nextCondLabel() {
+        return "cond_" + labels.add("cond");
     }
 
 
