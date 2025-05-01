@@ -623,14 +623,19 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
 
     private String visitProgram(JmmNode node, Void unused) {
-
         StringBuilder code = new StringBuilder();
 
         node.getChildren().stream()
                 .map(this::visit)
                 .forEach(code::append);
 
-        return code.toString();
+        // Limpar possíveis padrões inconsistentes antes de retornar o código final
+        String ollirCode = code.toString();
+        
+        // Substituir padrões com duplicação de array
+        ollirCode = ollirCode.replace(".array.array.", ".array.");
+        
+        return ollirCode;
     }
 
     // Modificando o visitador padrão para imprimir mais detalhes sobre nós não tratados
@@ -726,13 +731,14 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
      */
     private String visitArrayAssign(JmmNode node, Void unused) {
         System.out.println("DEBUG: visitArrayAssign chamado para nó: " + node.getKind());
-        System.out.println("DEBUG: O nome do array é: " + node.get("name"));
-        System.out.println("DEBUG: O nó tem " + node.getNumChildren() + " filhos");
-        
         StringBuilder code = new StringBuilder();
         
         // Obter o nome do array
         String arrayName = node.get("name");
+        System.out.println("DEBUG: O nome do array é: " + arrayName);
+        
+        // Verificar o número de filhos
+        System.out.println("DEBUG: O nó tem " + node.getNumChildren() + " filhos");
         
         // Obter a expressão de índice
         JmmNode indexExpr = node.getChild(0);
@@ -748,14 +754,16 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         Type arrayType = null;
         
         // Procurar em variáveis locais
-        arrayType = table.getLocalVariables(methodName).stream()
-                .filter(symbol -> symbol.getName().equals(arrayName))
-                .map(symbol -> symbol.getType())
-                .findFirst()
-                .orElse(null);
+        if (table.getLocalVariables(methodName) != null) {
+            arrayType = table.getLocalVariables(methodName).stream()
+                    .filter(symbol -> symbol.getName().equals(arrayName))
+                    .map(symbol -> symbol.getType())
+                    .findFirst()
+                    .orElse(null);
+        }
         
         // Se não for uma variável local, verificar nos parâmetros
-        if (arrayType == null) {
+        if (arrayType == null && table.getParameters(methodName) != null) {
             arrayType = table.getParameters(methodName).stream()
                     .filter(symbol -> symbol.getName().equals(arrayName))
                     .map(symbol -> symbol.getType())
@@ -797,22 +805,28 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             // Para campos, precisamos primeiro obter o array
             String tempVar = ollirTypes.nextTemp() + ollirArrayType;
             resultCode = tempVar + " :=" + ollirArrayType
-                + " getfield(this, \"" + arrayName + "\")"
+                + " getfield(this, " + arrayName + ollirArrayType + ")"
                 + ollirArrayType + END_STMT
                 + tempVar + "[" + indexResult.getCode() + "]"
                 + ollirElementType + " :=" + ollirElementType + " "
                 + valueResult.getCode() + END_STMT;
         } else {
             // Para arrays locais, podemos fazer a atribuição diretamente
-            resultCode = arrayName + ollirArrayType
+            // Garantir que usamos .array.i32 e não .array.array.i32
+            String correctArrayType = ollirArrayType;
+            if (ollirArrayType.contains(".array.array.")) {
+                correctArrayType = ollirArrayType.replace(".array.array.", ".array.");
+            }
+            
+            resultCode = arrayName + correctArrayType
                 + "[" + indexResult.getCode() + "]"
                 + ollirElementType + " :=" + ollirElementType + " "
                 + valueResult.getCode() + END_STMT;
         }
         
-        code.append(resultCode);
-        
         System.out.println("DEBUG: Código OLLIR gerado para array assign: " + resultCode);
+        
+        code.append(resultCode);
         
         return code.toString();
     }

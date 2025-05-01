@@ -206,39 +206,46 @@ public class CheckMethodCalls extends AnalysisVisitor {
                 return null; // Not inside a method
             }
 
-            var varDecl = currentMethodDecl.getChildren(Kind.VAR_DECL)
-                    .stream()
-                    .filter(node -> node.get("name").equals(argument.get("name")))
-                    .findFirst()
-                    .orElse(null);
-
-            if (varDecl == null) {
-                addReport(Report.newError(
-                        Stage.SEMANTIC,
-                        importedMethodCall.getLine(),
-                        importedMethodCall.getColumn(),
-                        "Invalid method call: argument variable '" + argument.get("name") + "' is not declared",
-                        null)
-                );
+            // Verifica o tipo do nó de argumento
+            if (argument.getKind().equals("Integer")) {
+                // Para nós Integer, não precisamos verificar varDecl
                 return null;
-            }
+            } else if (argument.getKind().equals("VarRefExpr") && argument.hasAttribute("name")) {
+                var varDecl = currentMethodDecl.getChildren(Kind.VAR_DECL)
+                        .stream()
+                        .filter(node -> node.get("name").equals(argument.get("name")))
+                        .findFirst()
+                        .orElse(null);
 
-            var variableTypeNode = varDecl.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
-            if (variableTypeNode == null) {
-                return null; // No type information for the variable
-            }
+                if (varDecl == null) {
+                    addReport(Report.newError(
+                            Stage.SEMANTIC,
+                            importedMethodCall.getLine(),
+                            importedMethodCall.getColumn(),
+                            "Invalid method call: argument variable '" + argument.get("name") + "' is not declared",
+                            null)
+                    );
+                    return null;
+                }
 
-            var variableType = variableTypeNode.get("valueType");
+                var variableTypeNode = varDecl.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
+                if (variableTypeNode == null) {
+                    return null; // No type information for the variable
+                }
 
-            if (!variableType.equals(parameterType)) {
-                addReport(Report.newError(
-                        Stage.SEMANTIC,
-                        importedMethodCall.getLine(),
-                        importedMethodCall.getColumn(),
-                        "Invalid method call: parameter type '" + parameterType + "' does not match variable type '" + variableType + "'",
-                        null)
-                );
+                var variableType = variableTypeNode.get("valueType");
+
+                if (!variableType.equals(parameterType)) {
+                    addReport(Report.newError(
+                            Stage.SEMANTIC,
+                            importedMethodCall.getLine(),
+                            importedMethodCall.getColumn(),
+                            "Invalid method call: parameter type '" + parameterType + "' does not match variable type '" + variableType + "'",
+                            null)
+                    );
+                }
             }
+            // Para outros tipos de argumentos, como BinaryOp ou chamadas de método, não fazemos verificação
         }
         return null;
     }

@@ -463,16 +463,16 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
 
     private OllirExprResult visitArraySubscript(JmmNode node, Void unused) {
         // Array in Java: a[i]
-        // Format in OLLIR: a.array.i32[i.i32].i32
+        // Format in OLLIR should be: a.array.i32[i.i32].i32
         
         StringBuilder comp = new StringBuilder();
         
-        // Process the array expression
+        // Process the array expression (left side)
         JmmNode arrayExpr = node.getChild(0);
         OllirExprResult arrayResult = visit(arrayExpr);
         comp.append(arrayResult.getComputation());
         
-        // Process the index expression
+        // Process the index expression (right side)
         JmmNode indexExpr = node.getChild(1);
         OllirExprResult indexResult = visit(indexExpr);
         comp.append(indexResult.getComputation());
@@ -501,29 +501,37 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
         // Generate a temporary variable for the result
         String tempVar = ollirTypes.nextTemp() + ollirElementType;
         
-        // Ensure we have the correct array type format in the OLLIR code
+        // Clean the array code to ensure proper format before generating OLLIR
         String arrayCode = arrayResult.getCode();
         
-        // Fix array type in code - handle all possible formats
-        if (!arrayType.isArray()) {
-            // Not an array, use as-is (should not happen for well-formed code)
-            // No change
-        } else if (arrayCode.contains(".i32.array.")) {
-            // Fix wrong order (.i32.array.i32 -> .array.i32)
-            arrayCode = arrayCode.replace(".i32.array.", ".array.");
-        } else if (!arrayCode.contains(".array.")) {
-            // Missing array type completely, add proper array type
-            if (arrayCode.endsWith(".i32")) {
-                arrayCode = arrayCode.replace(".i32", ".array.i32");
+        // Remove any double array types (.array.array. -> .array.)
+        if (arrayCode.contains(".array.array.")) {
+            arrayCode = arrayCode.replace(".array.array.", ".array.");
+        }
+        
+        // If the array doesn't have an array type at all, add it
+        if (!arrayCode.contains(".array.")) {
+            // If it has a type suffix but not array
+            int lastDotIndex = arrayCode.lastIndexOf('.');
+            if (lastDotIndex > 0) {
+                // Replace the existing type with the array type
+                arrayCode = arrayCode.substring(0, lastDotIndex) + ollirArrayType;
             } else {
-                arrayCode = arrayCode + ".array.i32";
+                // If no type suffix exists, just add the array type
+                arrayCode = arrayCode + ollirArrayType;
             }
+        }
+        
+        // Ensure index has correct integer type
+        String indexCode = indexResult.getCode();
+        if (!indexCode.contains(".i32")) {
+            indexCode += ".i32";
         }
         
         // Generate OLLIR code for array access
         comp.append(tempVar).append(" :=").append(ollirElementType).append(" ")
             .append(arrayCode)
-            .append("[").append(indexResult.getCode()).append("]")
+            .append("[").append(indexCode).append("]")
             .append(ollirElementType)
             .append(";\n");
         
