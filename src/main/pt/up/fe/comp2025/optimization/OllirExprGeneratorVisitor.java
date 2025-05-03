@@ -54,7 +54,6 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
     }
 
     private OllirExprResult visitInteger(JmmNode node, Void unused) {
-        System.out.println("oi");
         var intType = TypeUtils.newIntType();
         String ollirIntType = ollirTypes.toOllirType(intType);
         String value = node.hasAttribute("value") ? node.get("value") : "0"; // Default to 0 if no value provided
@@ -63,7 +62,6 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
     }
 
     private OllirExprResult visitBoolean(JmmNode node, Void unused) {
-        System.out.println("oi2");
         var boolType = TypeUtils.newBooleanType();
         String ollirBoolType = ollirTypes.toOllirType(boolType);
         String value = node.get("value").equals("true") ? "1" : "0"; // true -> 1, false -> 0 in OLLIR
@@ -72,8 +70,6 @@ public class OllirExprGeneratorVisitor extends PreorderJmmVisitor<Void, OllirExp
     }
 
     private OllirExprResult visitBinExpr(JmmNode node, Void unused) {
-        System.out.println("oi3");
-        
         // Para operadores lógicos &&, precisamos implementar a avaliação de curto-circuito
         String operator = node.get("op");
         if (operator.equals("&&")) {

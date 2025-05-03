@@ -33,6 +33,7 @@ public class OptimizationsTest {
     static OllirResult getOllirResultOpt(String filename) {
         Map<String, String> config = new HashMap<>();
         config.put(ConfigOptions.getOptimize(), "true");
+        System.out.println("Config: " + config);
 
         return CpUtils.getOllirResult(SpecsIo.getResource(BASE_PATH + filename), config, true);
     }

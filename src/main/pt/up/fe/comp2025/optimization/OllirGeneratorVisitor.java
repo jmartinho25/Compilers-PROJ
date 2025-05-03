@@ -149,7 +149,6 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     }
     
     private String visitIfStmt(JmmNode node, Void unused) {
-        System.out.println("oi");
         StringBuilder code = new StringBuilder();
         
         // Gerar códigos para labels de controle de fluxo

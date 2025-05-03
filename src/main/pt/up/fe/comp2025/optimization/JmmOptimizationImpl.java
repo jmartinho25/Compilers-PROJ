@@ -6,6 +6,8 @@ import pt.up.fe.comp.jmm.ollir.JmmOptimization;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
 
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -92,11 +94,28 @@ public class JmmOptimizationImpl implements JmmOptimization {
 
     @Override
     public JmmSemanticsResult optimize(JmmSemanticsResult semanticsResult) {
+        Map<String, String> config = semanticsResult.getConfig();
+        String optimization = config.get("optimize");
+
+        if (optimization != null && optimization.equals("true")) {
+            // Get the root node of the AST
+            JmmNode rootNode = semanticsResult.getRootNode();
+
+            // Call the constant propagation optimization
+            OptConstProp optConstProp = new OptConstProp();
+            optConstProp.visit(rootNode);
+
+            //Call the constant folding optimization
+            OptConstFold optConstFold = new OptConstFold();
+            optConstFold.visit(rootNode);
+        }
+
         return semanticsResult;
     }
 
     @Override
     public OllirResult optimize(OllirResult ollirResult) {
+
         return ollirResult;
     }
 

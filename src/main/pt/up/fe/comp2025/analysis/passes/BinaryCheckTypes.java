@@ -59,7 +59,6 @@ public class BinaryCheckTypes extends AnalysisVisitor {
             }
         }
         else if(operator.equals("&&") || operator.equals("||")) {
-            System.out.println("oiiiiiiii");
             if (!leftType.getName().equals("boolean") || leftType.isArray() || leftType == null) {
                 report(leftExpr, "Left operand of logical operator must be a boolean");
             }
