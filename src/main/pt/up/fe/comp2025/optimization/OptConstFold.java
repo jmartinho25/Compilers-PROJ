@@ -14,12 +14,10 @@ public class OptConstFold extends AnalysisVisitor {
 
     @Override
     public void buildVisitor() {
-
         addVisit(Kind.BINARY_OP, this::visitBinaryOp);
     }
 
     private Void visitBinaryOp(JmmNode node, SymbolTable table) {
-        // Verifica se os dois operandos são inteiros constantes
         JmmNode left = node.getChildren().get(0);
         JmmNode right = node.getChildren().get(1);
 
@@ -35,8 +33,6 @@ public class OptConstFold extends AnalysisVisitor {
             int rightValue = Integer.parseInt(right.get("value"));
             String operator = node.get("op");
 
-            // Calcula o resultado da operação
-
             int result;
             switch (operator) {
                 case "+" -> result = leftValue + rightValue;
@@ -44,23 +40,72 @@ public class OptConstFold extends AnalysisVisitor {
                 case "*" -> result = leftValue * rightValue;
                 case "/" -> result = rightValue != 0 ? leftValue / rightValue : 0; // Evita divisão por zero
                 default -> {
-                    return null; // Operador inválido
+                    return null; // Operador inválido ou não suportado
                 }
             }
 
-
             // Substitui o nó atual pelo valor calculado
             var newNode = new JmmNodeImpl(List.of("Integer"));
-
             newNode.put("value", String.valueOf(result));
-            var parentNode = node.getParent();
-
-            int i= node.getIndexOfSelf();
-            parentNode.removeChild(i);
-            parentNode.add(newNode, i);
-
+            replaceNode(node, newNode);
             return null;
         }
+        
+        // Otimização para expressões lógicas com booleanos
+        else if (left.getKind().equals("BooleanId") && right.getKind().equals("BooleanId")) {
+            boolean leftValue = Boolean.parseBoolean(left.get("value"));
+            boolean rightValue = Boolean.parseBoolean(right.get("value"));
+            String operator = node.get("op");
+
+            boolean result;
+            switch (operator) {
+                case "&&" -> result = leftValue && rightValue;
+                case "||" -> result = leftValue || rightValue;
+                case "==" -> result = leftValue == rightValue;
+                case "!=" -> result = leftValue != rightValue;
+                default -> {
+                    return null;
+                }
+            }
+
+            var newNode = new JmmNodeImpl(List.of("BooleanId"));
+            newNode.put("value", String.valueOf(result));
+            replaceNode(node, newNode);
+            return null;
+        }
+
+        else if (left.getKind().equals("Integer") && right.getKind().equals("Integer")) {
+            int leftValue = Integer.parseInt(left.get("value"));
+            int rightValue = Integer.parseInt(right.get("value"));
+            String operator = node.get("op");
+
+            boolean result;
+            switch (operator) {
+                case "==" -> result = leftValue == rightValue;
+                case "!=" -> result = leftValue != rightValue;
+                case "<" -> result = leftValue < rightValue;
+                case ">" -> result = leftValue > rightValue;
+                case "<=" -> result = leftValue <= rightValue;
+                case ">=" -> result = leftValue >= rightValue;
+                default -> {
+                    return null;
+                }
+            }
+
+            var newNode = new JmmNodeImpl(List.of("BooleanId"));
+            newNode.put("value", String.valueOf(result));
+            replaceNode(node, newNode);
+        }
+
         return null;
+    }
+
+    private void replaceNode(JmmNode oldNode, JmmNode newNode) {
+        var parentNode = oldNode.getParent();
+        if (parentNode != null) {
+            int index = oldNode.getIndexOfSelf();
+            parentNode.removeChild(index);
+            parentNode.add(newNode, index);
+        }
     }
 }

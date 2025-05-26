@@ -75,12 +75,14 @@ public class JmmSymbolTable extends AJmmSymbolTable {
 
     @Override
     public List<Symbol> getParameters(String methodSignature) {
-        return params.get(methodSignature);
+        List<Symbol> methodParams = params.get(methodSignature);
+        return methodParams != null ? methodParams : Collections.emptyList();
     }
 
     @Override
     public List<Symbol> getLocalVariables(String methodSignature) {
-        return locals.get(methodSignature);
+        List<Symbol> methodLocals = locals.get(methodSignature);
+        return methodLocals != null ? methodLocals : Collections.emptyList();
     }
 
     @Override

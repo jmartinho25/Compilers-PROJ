@@ -102,7 +102,11 @@ public class TypeUtils {
     }
 
     private Type getMethodReturnType(JmmNode methodCall) {
-        JmmNode caller = methodCall.getChildren().getFirst();
+        if (methodCall.getNumChildren() == 0) {
+            return inferTypeFromContext(methodCall);
+        }
+        
+        JmmNode caller = methodCall.getChildren().get(0);
         Type callerType = getExprType(caller);
 
         if (callerType.getName().equals("unknown")) {
@@ -114,10 +118,16 @@ public class TypeUtils {
         if (classDecl.isPresent()) {
             var methodDecl = classDecl.get().getChildren(Kind.METHOD_DECL).stream()
                     .filter(m -> m.get("name").equals(methodCall.get("methodName")))
-                    .findFirst();
-            if (methodDecl.isPresent()) {
-                var methodReturnType = methodDecl.get().getChildren(Kind.TYPE).getFirst().get("valueType");
-                return new Type(methodReturnType, false);
+                    .findFirst()
+                    .orElse(null);
+            if (methodDecl != null) {
+                if (methodDecl.getNumChildren() > 0) {
+                    var typeNodes = methodDecl.getChildren(Kind.TYPE);
+                    if (!typeNodes.isEmpty()) {
+                        var methodReturnType = typeNodes.get(0).get("valueType");
+                        return new Type(methodReturnType, false);
+                    }
+                }
             }
         }
 

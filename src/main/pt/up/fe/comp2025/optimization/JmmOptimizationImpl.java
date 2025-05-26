@@ -103,11 +103,11 @@ public class JmmOptimizationImpl implements JmmOptimization {
 
             // Call the constant propagation optimization
             OptConstProp optConstProp = new OptConstProp();
-            optConstProp.visit(rootNode);
+            optConstProp.visit(rootNode, semanticsResult.getSymbolTable());
 
             //Call the constant folding optimization
             OptConstFold optConstFold = new OptConstFold();
-            optConstFold.visit(rootNode);
+            optConstFold.visit(rootNode, semanticsResult.getSymbolTable());
         }
 
         return semanticsResult;

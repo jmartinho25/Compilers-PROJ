@@ -717,9 +717,11 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         // Adicionar toda a computação necessária
         code.append(result.getComputation());
         
-        // Se o resultado for uma chamada de método, precisamos garantir que ela seja executada
+        // Garantir que chamadas de método com retorno void sejam tratadas corretamente
         if (result.getCode().contains("invoke")) {
-            code.append(result.getCode()).append(END_STMT);
+            if (!result.getComputation().contains(result.getCode() + END_STMT)) {
+                code.append(result.getCode()).append(END_STMT);
+            }
         }
         
         return code.toString();

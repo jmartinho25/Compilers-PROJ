@@ -408,15 +408,18 @@ public class ArrayCheck extends AnalysisVisitor {
     }
 
     private Void visitArrayInit(JmmNode arrayInit, SymbolTable table) {
-        String parentID = arrayInit.getParent().get("name");
-        Symbol foundSymbol = table.getLocalVariables(currentMethod).stream()
-                .filter(symbol -> symbol.getName().equals(parentID))
-                .findFirst()
-                .orElse(null);
-        
-        if (foundSymbol != null) {
-            if (!foundSymbol.getType().isArray()) {
-                report(arrayInit, "Symbol " + foundSymbol.getName() + " is not of type array");
+        // Verificar se o nó pai existe e tem "name"
+        if (arrayInit.getParent() != null && arrayInit.getParent().hasAttribute("name")) {
+            String parentID = arrayInit.getParent().get("name");
+            Symbol foundSymbol = table.getLocalVariables(currentMethod).stream()
+                    .filter(symbol -> symbol.getName().equals(parentID))
+                    .findFirst()
+                    .orElse(null);
+            
+            if (foundSymbol != null) {
+                if (!foundSymbol.getType().isArray()) {
+                    report(arrayInit, "Symbol " + foundSymbol.getName() + " is not of type array");
+                }
             }
         }
 
