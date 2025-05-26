@@ -29,8 +29,18 @@ public class JmmAnalysisImpl implements JmmAnalysis {
      * @return
      */
     private List<AnalysisVisitor> buildPasses(SymbolTable table) {
-        return List.of(new UndeclaredVariable(), new ArrayCheck(), new CheckVararg(), new CheckMethodCalls(), 
-                       new IfConditionCheck(), new BinaryCheckTypes(), new CheckReturnTypes(), new AssignmentCheck());
+        return List.of(
+            new UndeclaredVariable(), 
+            new InvalidVarDecl(),
+            new StaticMethodCheck(),
+            new ArrayCheck(), 
+            new CheckVararg(), 
+            new CheckMethodCalls(), 
+            new IfConditionCheck(), 
+            new BinaryCheckTypes(), 
+            new CheckReturnTypes(), 
+            new AssignmentCheck()
+        );
     }
 
     @Override
@@ -43,6 +53,11 @@ public class JmmAnalysisImpl implements JmmAnalysis {
         System.out.println(table);
 
         List<Report> reports = symbolTableBuilder.getReports();
+        
+        // If there are errors in the symbol table, log them but continue
+        if (!reports.isEmpty()) {
+            System.out.println("Symbol table construction had " + reports.size() + " issues");
+        }
 
         return new JmmSemanticsResult(parserResult, table, reports);
     }

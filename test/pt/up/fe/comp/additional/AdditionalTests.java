@@ -2,6 +2,7 @@ package pt.up.fe.comp.additional;
 
 import org.junit.Test;
 import pt.up.fe.comp.TestUtils;
+import pt.up.fe.comp.jmm.analysis.JmmSemanticsResult;
 import pt.up.fe.specs.util.SpecsIo;
 import static org.junit.Assert.assertTrue;
 
@@ -15,16 +16,15 @@ public class AdditionalTests {
         var parseResult = TestUtils.parse(getResource(filename));
         TestUtils.noErrors(parseResult.getReports());
 
-        try {
-            TestUtils.analyse(parseResult);
-        } catch (RuntimeException e) {
-            // Verifica se a mensagem de erro contém o texto esperado
-            assertTrue("Error message should contain '" + expectedError + "' but was: " + e.getMessage(),
-                    e.getMessage().contains(expectedError));
-            return; // Teste passou
-        }
-        // Se chegou aqui, não houve exceção
-        assertTrue("Expected error '" + expectedError + "' but no error was thrown", false);
+        // Em vez de esperar exceção, verificamos os reports
+        JmmSemanticsResult semanticsResult = TestUtils.analyse(parseResult);
+        
+        // Verifica se há pelo menos um report que contém o texto esperado
+        boolean hasExpectedError = semanticsResult.getReports().stream()
+                .anyMatch(report -> report.getMessage().contains(expectedError));
+        
+        assertTrue("Expected a report containing '" + expectedError + "' but none was found", 
+                hasExpectedError);
     }
 
     @Test

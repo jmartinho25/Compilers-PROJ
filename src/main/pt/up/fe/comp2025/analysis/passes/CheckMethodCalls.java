@@ -8,7 +8,9 @@ import pt.up.fe.comp2025.analysis.AnalysisVisitor;
 import pt.up.fe.comp2025.ast.Kind;
 
 import java.sql.SQLOutput;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public class CheckMethodCalls extends AnalysisVisitor {
     public CheckMethodCalls() {
@@ -44,7 +46,10 @@ public class CheckMethodCalls extends AnalysisVisitor {
                 .findFirst()
                 .orElse(null);
 
-        if (methodDecl == null) {
+        if (methodDecl != null) {
+            // Verificar correspondência de argumentos
+            verifyMethodArguments(methodCall, methodDecl, table);
+        } else {
             // Check if the method is declared in the superclass
             var superClass = table.getSuper();
             if (superClass != null && !superClass.isEmpty()) {
@@ -62,6 +67,168 @@ public class CheckMethodCalls extends AnalysisVisitor {
         }
 
         return null;
+    }
+
+    private void verifyMethodArguments(JmmNode methodCall, JmmNode methodDecl, SymbolTable table) {
+        List<JmmNode> callArgs = methodCall.getChildren();
+
+        List<JmmNode> methodParams = methodDecl.getDescendants(Kind.PARAM)
+                                     .stream()
+                                     .collect(Collectors.toList());
+
+        boolean hasVararg = methodParams.stream()
+                .anyMatch(param -> param.getKind().equals("VarargsParam"));
+
+        // Se não tiver vararg, o número de argumentos deve ser igual ao de parâmetros
+        if (!hasVararg && callArgs.size() != methodParams.size()) {
+            addReport(Report.newError(
+                    Stage.SEMANTIC,
+                    methodCall.getLine(),
+                    methodCall.getColumn(),
+                    "Method '" + methodDecl.get("name") + "' expects " + methodParams.size() +
+                            " arguments but got " + callArgs.size(),
+                    null
+            ));
+            return;
+        }
+
+        // Se tiver vararg, deve ter pelo menos (num_params - 1) argumentos
+        if (hasVararg && callArgs.size() < methodParams.size() - 1) {
+            addReport(Report.newError(
+                    Stage.SEMANTIC,
+                    methodCall.getLine(),
+                    methodCall.getColumn(),
+                    "Method '" + methodDecl.get("name") + "' with varargs expects at least " +
+                            (methodParams.size() - 1) + " arguments but got " + callArgs.size(),
+                    null
+            ));
+            return;
+        }
+
+        // Verificar tipo de cada argumento não-vararg
+        int regularParamsCount = hasVararg ? methodParams.size() - 1 : methodParams.size();
+        for (int i = 0; i < regularParamsCount && i < callArgs.size(); i++) {
+            JmmNode param = methodParams.get(i);
+            JmmNode arg = callArgs.get(i);
+
+            // Obter tipo do parâmetro
+            JmmNode paramTypeNode = param.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
+            if (paramTypeNode == null) continue;
+
+            String paramTypeName = paramTypeNode.get("valueType");
+            boolean isParamArray = Boolean.parseBoolean(paramTypeNode.get("isArray"));
+
+            // Verificar compatibilidade do tipo do argumento
+            checkArgumentTypeCompatibility(arg, paramTypeName, isParamArray, methodDecl.get("name"), table);
+        }
+
+        // Se houver vararg, verificar tipos dos argumentos restantes
+        if (hasVararg && callArgs.size() > regularParamsCount) {
+            JmmNode varargParam = methodParams.get(methodParams.size() - 1);
+            JmmNode varargTypeNode = varargParam.getDescendants(Kind.TYPE).stream().findFirst().orElse(null);
+
+            if (varargTypeNode != null) {
+                String varargTypeName = varargTypeNode.get("valueType");
+
+                for (int i = regularParamsCount; i < callArgs.size(); i++) {
+                    checkArgumentTypeCompatibility(callArgs.get(i), varargTypeName, false, methodDecl.get("name"), table);
+                }
+            }
+        }
+    }
+
+    private void checkArgumentTypeCompatibility(JmmNode arg, String expectedTypeName,
+                                                boolean expectedIsArray, String methodName,
+                                                SymbolTable table) {
+        String argTypeName;
+        boolean argIsArray;
+
+        if (arg.getKind().equals("Integer")) {
+            argTypeName = "int";
+            argIsArray = false;
+        } else if (arg.getKind().equals("BooleanId")) {
+            argTypeName = "boolean";
+            argIsArray = false;
+        } else if (arg.getKind().equals("VarRefExpr")) {
+            // Tentar encontrar o tipo da variável
+            String varName = arg.get("name");
+
+            // Verificar em variáveis locais, parâmetros e campos
+            for (var method : table.getMethods()) {
+                for (var param : table.getParameters(method)) {
+                    if (param.getName().equals(varName)) {
+                        argTypeName = param.getType().getName();
+                        argIsArray = param.getType().isArray();
+
+                        // Verificar compatibilidade
+                        checkTypeCompatibility(arg, argTypeName, argIsArray,
+                                expectedTypeName, expectedIsArray, methodName);
+                        return;
+                    }
+                }
+
+                for (var local : table.getLocalVariables(method)) {
+                    if (local.getName().equals(varName)) {
+                        argTypeName = local.getType().getName();
+                        argIsArray = local.getType().isArray();
+
+                        // Verificar compatibilidade
+                        checkTypeCompatibility(arg, argTypeName, argIsArray,
+                                expectedTypeName, expectedIsArray, methodName);
+                        return;
+                    }
+                }
+            }
+
+            for (var field : table.getFields()) {
+                if (field.getName().equals(varName)) {
+                    argTypeName = field.getType().getName();
+                    argIsArray = field.getType().isArray();
+
+                    // Verificar compatibilidade
+                    checkTypeCompatibility(arg, argTypeName, argIsArray,
+                            expectedTypeName, expectedIsArray, methodName);
+                    return;
+                }
+            }
+
+            // Se não conseguimos determinar o tipo, assume que é compatível
+            // (pode ser de uma classe importada ou super)
+        }
+        // Para outros tipos de argumentos, não fazemos verificação específica agora
+    }
+
+    private void checkTypeCompatibility(JmmNode arg, String argTypeName, boolean argIsArray,
+                                        String expectedTypeName, boolean expectedIsArray, String methodName) {
+        // Verificar incompatibilidade de array
+        if (argIsArray != expectedIsArray) {
+            addReport(Report.newError(
+                    Stage.SEMANTIC,
+                    arg.getLine(),
+                    arg.getColumn(),
+                    "In call to method '" + methodName + "': incompatible types. " +
+                            "Expected " + (expectedIsArray ? "array" : "non-array") + " but got " +
+                            (argIsArray ? "array" : "non-array"),
+                    null
+            ));
+            return;
+        }
+
+        // Verificar incompatibilidade de tipo base
+        // Tipos primitivos devem corresponder exatamente
+        if ((argTypeName.equals("int") || argTypeName.equals("boolean")) &&
+                !argTypeName.equals(expectedTypeName)) {
+            addReport(Report.newError(
+                    Stage.SEMANTIC,
+                    arg.getLine(),
+                    arg.getColumn(),
+                    "In call to method '" + methodName + "': incompatible types. " +
+                            "Expected '" + expectedTypeName + "' but got '" + argTypeName + "'",
+                    null
+            ));
+        }
+        // Para tipos de objeto, verificar a herança/interfaces seria necessário,
+        // mas está fora do escopo desta implementação simples
     }
 
     private Void visitImportedMethodCall(JmmNode importedMethodCall, SymbolTable table) {
@@ -156,7 +323,7 @@ public class CheckMethodCalls extends AnalysisVisitor {
         if (methodDecl == null) {
             // Check if the method is imported from another class
             var importDecls = importedMethodCall.getAncestor(Kind.PROGRAM).get().getDescendants(Kind.IMPORT_DECL);
-            var importedClassNames = importDecls.stream().map(node -> node.get("ID")).toList();
+            var importedClassNames = importDecls.stream().map(node -> node.get("ID")).collect(Collectors.toList());
 
             if (importedClassNames.contains(importVarType)) {
                 return null;

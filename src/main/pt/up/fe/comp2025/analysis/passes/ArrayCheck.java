@@ -104,47 +104,30 @@ public class ArrayCheck extends AnalysisVisitor {
         Type arrayType = getExpressionType(array, table);
         Type indexType = getExpressionType(index, table);
 
-        // Verifica se é uma referência a um vararg
-        boolean isVarargParam = false;
-        if (array.getKind().equals("VarRefExpr") && currentMethod != null) {
-            String varName = array.get("name");
-            
-            // Procurar o parâmetro nos parâmetros do método atual
-            JmmNode methodNode = findMethodNode(array, currentMethod);
-            if (methodNode != null) {
-                List<JmmNode> params = methodNode.getChildren().stream()
-                    .filter(child -> child.getKind().equals("VarargsParam"))
-                    .toList();
-                
-                for (JmmNode param : params) {
-                    if (param.get("name").equals(varName)) {
-                        isVarargParam = true;
-                        break;
-                    }
-                }
-            }
-        }
-        
-        // Se for um vararg, tratamos como array
-        if (isVarargParam) {
-            // Apenas verificar o tipo do índice
-            boolean isValidIndex = isValidArrayIndexType(index, indexType, table);
-            
-            if (!isValidIndex) {
-                report(index, "Array index must be an integer");
-            }
-        } else if (arrayType==null || !arrayType.isArray()) {
+        // Verificar se o array existe e é do tipo array
+        if (arrayType == null || !arrayType.isArray()) {
             report(array, "Array access on non-array type");
-        } else {
-            // A verificação de índice deve ser mais tolerante com os tipos de índice
-            // Vamos verificar se é um método ou uma expressão que pode retornar um inteiro
-            boolean isValidIndex = isValidArrayIndexType(index, indexType, table);
-            
-            if (!isValidIndex) {
-                report(index, "Array index must be an integer");
+            return null;
+        }
+
+        // Verificar se o índice é inteiro
+        if (indexType == null || !indexType.getName().equals("int") || indexType.isArray()) {
+            report(index, "Array index must be an integer");
+            return null;
+        }
+
+        // Verificação especial para literais inteiros negativos
+        if (index.getKind().equals("Integer")) {
+            try {
+                int indexValue = Integer.parseInt(index.get("value"));
+                if (indexValue < 0) {
+                    report(index, "Array index cannot be negative");
+                }
+            } catch (NumberFormatException e) {
+                // Se não conseguir converter para int, ignorar esta verificação
             }
         }
-        
+
         return null;
     }
     
@@ -459,6 +442,45 @@ public class ArrayCheck extends AnalysisVisitor {
             }
         }
 
+        return null;
+    }
+    
+    // Adicionar suporte para verificar atribuições a arrays
+    private Void visitArrayAssign(JmmNode arrayAssign, SymbolTable table) {
+        String arrayName = arrayAssign.get("name");
+        JmmNode indexExpr = arrayAssign.getChildren().get(0);
+        JmmNode valueExpr = arrayAssign.getChildren().get(1);
+        
+        // Verificar se o array existe e é do tipo array
+        Type arrayType = getVarType(arrayName, table);
+        if (arrayType == null || !arrayType.isArray()) {
+            report(arrayAssign, "Assignment to non-array variable: " + arrayName);
+            return null;
+        }
+        
+        // Verificar se o índice é inteiro
+        Type indexType = getExpressionType(indexExpr, table);
+        if (indexType == null || !indexType.getName().equals("int") || indexType.isArray()) {
+            report(indexExpr, "Array index must be an integer");
+            return null;
+        }
+        
+        // Verificar se o valor é compatível com o tipo do array
+        Type valueType = getExpressionType(valueExpr, table);
+        String elementTypeName = arrayType.getName(); // int para int[]
+        
+        if (valueType == null) {
+            // Se não conseguimos determinar o tipo, ignorar
+            return null;
+        }
+        
+        // Verificar incompatibilidade de tipo para tipos primitivos
+        if ((elementTypeName.equals("int") || elementTypeName.equals("boolean")) &&
+            !elementTypeName.equals(valueType.getName())) {
+            report(valueExpr, "Cannot assign value of type '" + valueType.getName() + 
+                     "' to array of type '" + elementTypeName + "[]'");
+        }
+        
         return null;
     }
 }

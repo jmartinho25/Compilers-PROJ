@@ -53,8 +53,7 @@ elseExpr
     : 'else' stmt;
 
 program
-    : stmt + EOF
-    | (importDecl)* classDecl EOF
+    : (importDecl)* classDecl EOF
     ;
 
 importDecl

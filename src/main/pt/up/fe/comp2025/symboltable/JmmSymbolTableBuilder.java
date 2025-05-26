@@ -33,7 +33,6 @@ public class JmmSymbolTableBuilder {
     }
 
     public JmmSymbolTable build(JmmNode root) {
-
         reports = new ArrayList<>();
 
         // TODO: After your grammar supports more things inside the program (e.g., imports) you will have to change this
@@ -42,11 +41,19 @@ public class JmmSymbolTableBuilder {
         var index = imports.isEmpty() ? 0 : imports.size();
         if (index >= root.getNumChildren()) {
             reports.add(newError(root, "Expected a class declaration"));
-            throw new RuntimeException("Expected a class declaration");
+            // Criar uma "default symbol table"
+            return new JmmSymbolTable("DefaultClass", null, new ArrayList<>(),
+                    new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new ArrayList<>());
         }
 
         var classDecl = root.getChild(index);
-        SpecsCheck.checkArgument(Kind.CLASS_STMT.check(classDecl), () -> "Expected a class declaration: " + classDecl);
+        if (!Kind.CLASS_STMT.check(classDecl)) {
+            reports.add(newError(classDecl, "Expected a class declaration: " + classDecl));
+            // Criar uma "default symbol table"
+            return new JmmSymbolTable("DefaultClass", null, new ArrayList<>(),
+                    new ArrayList<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new ArrayList<>());
+        }
+
         String className = classDecl.get("name");
         var methods = buildMethods(classDecl);
         checkDuplicateMethods(methods);
@@ -56,16 +63,16 @@ public class JmmSymbolTableBuilder {
             checkDuplicateParams(entry.getValue());
         }
         var locals = buildLocals(classDecl);
-        String superClass=classDecl.hasAttribute("superClass") ? classDecl.get("superClass") : null;
+        String superClass = classDecl.hasAttribute("superClass") ? classDecl.get("superClass") : null;
         var fields = buildFields(classDecl);
         checkDuplicateFields(fields);
 
-        if(!reports.isEmpty()){
-            throw new RuntimeException("Symbol table building failed with errors: " + reports);
-        }
+
+        // if(!reports.isEmpty()){
+        //     throw new RuntimeException("Symbol table building failed with errors: " + reports);
 
 
-        return new JmmSymbolTable(className,superClass, imports, methods, returnTypes, params, locals, fields);
+        return new JmmSymbolTable(className, superClass, imports, methods, returnTypes, params, locals, fields);
     }
 
 
@@ -77,14 +84,14 @@ public class JmmSymbolTableBuilder {
             var returnType1 = method.getObject("returnType", JmmNode.class);
 
             Type returnType;
-            if(returnType1 == null){
+            if (returnType1 == null) {
                 returnType = new Type("void", false);
-            }else {
+            } else {
 
 
-            // TODO: After you add more types besides 'int', you will have to update this
+                // TODO: After you add more types besides 'int', you will have to update this
 
-            returnType=  convertType(returnType1);
+                returnType = convertType(returnType1);
             }
             map.put(name, returnType);
         }
@@ -101,7 +108,7 @@ public class JmmSymbolTableBuilder {
             var params = method.getChildren(PARAM).stream()
                     // TODO: When you support new types, this code has to be updated
                     .map(param -> {
-                        var typeNode=param.getObject("returnType", JmmNode.class);
+                        var typeNode = param.getObject("returnType", JmmNode.class);
                         return new Symbol(TypeUtils.convertType(typeNode), param.get("name"));
                     })
                     .toList();
@@ -167,7 +174,7 @@ public class JmmSymbolTableBuilder {
 
     private void checkDuplicateFields(List<Symbol> fields) {
         Map<String, Symbol> fieldMap = new HashMap<>();
-        for(Symbol field:fields){
+        for (Symbol field : fields) {
             if (fieldMap.containsKey(field.getName())) {
                 reports.add(Report.newError(Stage.SEMANTIC, -1, -1, "Duplicate field declaration: " + field.getName(), null));
             }
@@ -178,7 +185,7 @@ public class JmmSymbolTableBuilder {
 
     private void checkDuplicateMethods(List<String> methods) {
         Map<String, String> methodMap = new HashMap<>();
-        for(String method:methods){
+        for (String method : methods) {
             if (methodMap.containsKey(method)) {
                 reports.add(Report.newError(Stage.SEMANTIC, -1, -1, "Duplicate method declaration: " + method, null));
             }
@@ -200,14 +207,18 @@ public class JmmSymbolTableBuilder {
     private void checkDuplicateImports(List<String> imports) {
         Map<String, String> importMap = new HashMap<>();
         for (String importPath : imports) {
-            if (importMap.containsKey(importPath)) {
-                reports.add(Report.newError(Stage.SEMANTIC, -1, -1, "Duplicate import declaration: " + importPath, null));
-            }
-            importMap.put(importPath, importPath);
+            // Extrair o nome da classe (após o último ponto)
+            String[] parts = importPath.split("\\.");
+            String className = parts.length > 0 ? parts[parts.length - 1] : importPath;
 
+            // Verificar se o nome da classe já foi importado
+            if (importMap.containsKey(className)) {
+                reports.add(Report.newError(Stage.SEMANTIC, -1, -1,
+                        "Duplicate import of class: " + className, null));
+            }
+            importMap.put(className, importPath);
         }
     }
-
 
 
 }

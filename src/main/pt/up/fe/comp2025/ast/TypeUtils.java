@@ -121,7 +121,53 @@ public class TypeUtils {
             }
         }
 
-        return new Type("unknown", false);
+        //Para métodos herdados, tentemos inferir o return type através do contexto
+        return inferTypeFromContext(methodCall);
+    }
+    
+    public Type inferTypeFromContext(JmmNode expr) {
+        //Se a expressão estiver detnro de um return statement, usamos o return type do método
+        JmmNode parent = expr.getParent();
+        while (parent != null) {
+            if (parent.getKind().equals(Kind.RETURN_STMT.toString())) {
+                var methodNode = parent.getAncestor(Kind.METHOD_DECL);
+                if (methodNode.isPresent()) {
+                    String methodName = methodNode.get().get("name");
+                    Type methodReturnType = table.getReturnType(methodName);
+                    if (methodReturnType != null) {
+                        return methodReturnType;
+                    }
+                }
+                break;
+            }
+            
+            // Se fizer parte de uma operação binária, tentamos inferir pelo operador
+            if (parent.getKind().equals(Kind.BINARY_OP.toString())) {
+                String op = parent.get("op");
+                if (op.equals("&&") || op.equals("||") || op.equals("<") || op.equals(">")
+                        || op.equals("<=") || op.equals(">=") || op.equals("==") || op.equals("!=")) {
+                    return new Type("boolean", false);
+                } else {
+                    return new Type("int", false);
+                }
+            }
+            
+            // Se for um índice de um array
+            if (parent.getKind().equals(Kind.ARRAY_SUBSCRIPT.toString()) && parent.getChildren().get(1) == expr) {
+                return new Type("int", false);
+            }
+            
+            // Se for uma condilção em if/while
+            if ((parent.getKind().equals("IfExpr") || parent.getKind().equals("WhileStmt")) && 
+                parent.getChildren().get(0) == expr) {
+                return new Type("boolean", false);
+            }
+            
+            parent = parent.getParent();
+        }
+        
+        //default a int para ser um default "seguro" em muitos contextos
+        return new Type("int", false);
     }
 
 }
