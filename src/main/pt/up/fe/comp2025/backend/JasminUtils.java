@@ -13,9 +13,12 @@ public class JasminUtils {
 
     private final OllirResult ollirResult;
 
+    private int currentTemp;
+
     public JasminUtils(OllirResult ollirResult) {
         // Can be useful to have if you expand this class with more methods
         this.ollirResult = ollirResult;
+        this.currentTemp = 0;
     }
 
 
@@ -24,4 +27,63 @@ public class JasminUtils {
                 accessModifier.name().toLowerCase() + " " :
                 "";
     }
+
+    public int getCurrentTemp() {
+        int temp = currentTemp;
+        currentTemp++;
+        return temp;
+    }
+
+    public Object getJasminDescriptor (Type type){
+        if (type instanceof ClassType) {
+            ClassType classType = (ClassType) type;
+            return classType.getName();
+        } else if (type instanceof ArrayType) {
+            if (type.toString().equals("STRING[]")) {
+                return "[Ljava/lang/String;";
+            }
+            return "[I";
+        }  else if( type instanceof BuiltinType) {
+                    switch (type.toString()){
+                        case "INT32":
+                            return "I";
+                        case "BOOLEAN":
+                            return "Z";
+                        case "VOID":
+                            return "V";
+                        default:
+                            throw new NotImplementedException("Type not implemented: " + type);
+                    }
+                };
+
+
+        return null;
+    }
+
+    public String getJasminType(Type type) {
+        if (type instanceof ClassType) {
+            ClassType classType = (ClassType) type;
+            return classType.getName();
+        } else if (type instanceof ArrayType) {
+            if (type.toString().equals("String[]")) {
+                return "[Ljava/lang/String;";
+            }
+            return "a";
+        }  else if( type instanceof BuiltinType) {
+            switch (type.toString()){
+                case "INT32":
+                    return "i";
+                case "BOOLEAN":
+                    return "i";
+                case "VOID":
+                    return "V";
+                default:
+                    throw new NotImplementedException("Type not implemented: " + type);
+            }
+        };
+
+
+        return null;
+    }
+
 }
