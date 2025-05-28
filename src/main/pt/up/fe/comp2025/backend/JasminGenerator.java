@@ -71,7 +71,7 @@ public class JasminGenerator {
         generators.put(InvokeSpecialInstruction.class, this::generateCall);
         generators.put(InvokeStaticInstruction.class, this::generateCall);
         generators.put(OpCondInstruction.class, this::generateOpCond);
-
+        generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
     }
 
     private String apply(TreeNode node) {
@@ -515,12 +515,36 @@ public class JasminGenerator {
             case LTH -> {
                 String trueLabel = "cmpTrue" + types.getCurrentTemp();
                 String endLabel = "cmpEnd" + types.getCurrentTemp();
-                yield "if_icmplt " + trueLabel + NL +
-                        "iconst_0" + NL +
-                        "goto " + endLabel + NL +
-                        trueLabel + ":" + NL +
-                        "iconst_1" + NL +
-                        endLabel + ":" + NL;
+
+                boolean rightIsZero = binaryOp.getRightOperand() instanceof LiteralElement lit && lit.getLiteral().equals("0");
+                boolean leftIsZero = binaryOp.getLeftOperand() instanceof LiteralElement lit && lit.getLiteral().equals("0");
+
+                if (rightIsZero) {
+                    code.append(apply(binaryOp.getLeftOperand()));
+                    yield "iflt " + trueLabel + NL +
+                            "iconst_0" + NL +
+                            "goto " + endLabel + NL +
+                            trueLabel + ":" + NL +
+                            "iconst_1" + NL +
+                            endLabel + ":" + NL;
+                } else if (leftIsZero) {
+                    code.append(apply(binaryOp.getRightOperand()));
+                    yield "ifgt " + trueLabel + NL +
+                            "iconst_0" + NL +
+                            "goto " + endLabel + NL +
+                            trueLabel + ":" + NL +
+                            "iconst_1" + NL +
+                            endLabel + ":" + NL;
+                } else {
+                    code.append(apply(binaryOp.getLeftOperand()));
+                    code.append(apply(binaryOp.getRightOperand()));
+                    yield "if_icmplt " + trueLabel + NL +
+                            "iconst_0" + NL +
+                            "goto " + endLabel + NL +
+                            trueLabel + ":" + NL +
+                            "iconst_1" + NL +
+                            endLabel + ":" + NL;
+                }
             }
             case GTH -> {
                 String trueLabel = "cmpTrue" + types.getCurrentTemp();
@@ -551,6 +575,40 @@ public class JasminGenerator {
                         trueLabel + ":" + NL +
                         "iconst_1" + NL +
                         endLabel + ":" + NL;
+            }
+            case GTE -> {
+                String trueLabel = "cmpTrue" + types.getCurrentTemp();
+                String endLabel = "cmpEnd" + types.getCurrentTemp();
+
+                boolean rightIsZero = binaryOp.getRightOperand() instanceof LiteralElement lit && lit.getLiteral().equals("0");
+                boolean leftIsZero = binaryOp.getLeftOperand() instanceof LiteralElement lit && lit.getLiteral().equals("0");
+
+                if (rightIsZero) {
+                    code.append(apply(binaryOp.getLeftOperand()));
+                    yield "ifge " + trueLabel + NL +
+                            "iconst_0" + NL +
+                            "goto " + endLabel + NL +
+                            trueLabel + ":" + NL +
+                            "iconst_1" + NL +
+                            endLabel + ":" + NL;
+                } else if (leftIsZero) {
+                    code.append(apply(binaryOp.getRightOperand()));
+                    yield "ifle " + trueLabel + NL +
+                            "iconst_0" + NL +
+                            "goto " + endLabel + NL +
+                            trueLabel + ":" + NL +
+                            "iconst_1" + NL +
+                            endLabel + ":" + NL;
+                } else {
+                    code.append(apply(binaryOp.getLeftOperand()));
+                    code.append(apply(binaryOp.getRightOperand()));
+                    yield "if_icmpge " + trueLabel + NL +
+                            "iconst_0" + NL +
+                            "goto " + endLabel + NL +
+                            trueLabel + ":" + NL +
+                            "iconst_1" + NL +
+                            endLabel + ":" + NL;
+                }
             }
             default -> throw new NotImplementedException(binaryOp.getOperation().getOpType());
         };
@@ -828,28 +886,86 @@ public class JasminGenerator {
         var condition = opCond.getCondition();
         var targetLabel = opCond.getLabel();
 
-        if (!(condition instanceof BinaryOpInstruction binary)) {
-            throw new NotImplementedException("Unsupported condition in OpCondInstruction: " + condition.getClass());
+        if (condition instanceof BinaryOpInstruction binary) {
+            Element left = binary.getLeftOperand();
+            Element right = binary.getRightOperand();
+            OperationType opType = binary.getOperation().getOpType();
+
+            boolean leftIsZero = right instanceof LiteralElement lit && lit.getLiteral().equals("0");
+            boolean rightIsZero = left instanceof LiteralElement lit && lit.getLiteral().equals("0");
+
+            StringBuilder code = new StringBuilder();
+
+            if (leftIsZero || rightIsZero) {
+                Element nonZero = leftIsZero ? left : right;
+                code.append(apply(nonZero));
+
+                boolean isLeftZero = leftIsZero;
+
+                String jump = switch (opType) {
+                    case LTH -> isLeftZero ? "ifgt" : "iflt";
+                    case GTH -> isLeftZero ? "iflt" : "ifgt";
+                    case EQ  -> "ifeq";
+                    case NEQ -> "ifne";
+                    case GTE -> isLeftZero ? "ifle" : "ifge";
+                    case LTE -> isLeftZero ? "ifge" : "ifle";
+                    default -> throw new NotImplementedException("OpCondInstruction with binary op " + opType);
+                };
+
+                code.append(jump).append(" ").append(targetLabel).append(NL);
+                return code.toString();
+            }
+
+            // Fallback: full comparison
+            code.append(apply(left));
+            code.append(apply(right));
+
+            String jump = switch (opType) {
+                case LTH -> "if_icmplt";
+                case GTH -> "if_icmpgt";
+                case EQ  -> "if_icmpeq";
+                case NEQ -> "if_icmpne";
+                case GTE -> "if_icmpge";
+                case LTE -> "if_icmple";
+                default -> throw new NotImplementedException("OpCondInstruction with binary op " + opType);
+            };
+
+            code.append(jump).append(" ").append(targetLabel).append(NL);
+            return code.toString();
         }
 
-        StringBuilder code = new StringBuilder();
+        if (condition instanceof UnaryOpInstruction unary) {
+            // Assume NOTB (logical not), jump if value == 0
+            StringBuilder code = new StringBuilder();
+            code.append(apply(unary.getOperands().get(0)));
+            code.append("ifeq ").append(targetLabel).append(NL);
+            return code.toString();
+        }
 
-        // Gera o código para os dois operandos
-        code.append(apply(binary.getLeftOperand()));
-        code.append(apply(binary.getRightOperand()));
+        throw new NotImplementedException("Unsupported condition in OpCondInstruction: " + condition.getClass());
+    }
 
-        // Determina o tipo de operação e gera o salto adequado
-        String jumpInstruction = switch (binary.getOperation().getOpType()) {
-            case LTH -> "if_icmplt";
-            case GTH -> "if_icmpgt";
-            case EQ  -> "if_icmpeq";
-            case NEQ -> "if_icmpne";
-            case GTE -> "if_icmpge";
-            case LTE -> "if_icmple";
-            default -> throw new NotImplementedException("Unsupported binary operation in condition: " + binary.getOperation().getOpType());
-        };
+    private String generateUnaryOp(UnaryOpInstruction instruction) {
+            StringBuilder builder = new StringBuilder();
+            Element operand = instruction.getOperands().get(0);
+            OperationType operation = instruction.getOperation().getOpType();
 
-        code.append(jumpInstruction).append(" ").append(targetLabel).append(NL);
-        return code.toString();
+            builder.append(apply(operand));
+
+            if (operation == OperationType.NOTB) {
+                String labelTrue = "labelTrue_" + types.getCurrentTemp();
+                String labelExit = "labelExit_" + types.getCurrentTemp();
+
+                builder.append("ifeq ").append(labelTrue).append(NL);
+                builder.append("iconst_0").append(NL);
+                builder.append("goto ").append(labelExit).append(NL);
+                builder.append(labelTrue).append(":").append(NL);
+                builder.append("iconst_1").append(NL);
+                builder.append(labelExit).append(":").append(NL);
+            } else {
+                throw new NotImplementedException("Unary operation not supported: " + operation);
+            }
+
+            return builder.toString();
     }
 }
