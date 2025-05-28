@@ -72,6 +72,7 @@ public class JasminGenerator {
         generators.put(InvokeStaticInstruction.class, this::generateCall);
         generators.put(OpCondInstruction.class, this::generateOpCond);
         generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
+        generators.put(ArrayLengthInstruction.class, this::generateArrayLenght);
     }
 
     private String apply(TreeNode node) {
@@ -167,6 +168,7 @@ public class JasminGenerator {
         }
 
         MaxLocals.put(method.getMethodName(), locals);
+        MaxStacks.put(method.getMethodName(), MaxStackSize(method));
     }
 
     private int MaxStackSize(Method method) {
@@ -409,31 +411,65 @@ public class JasminGenerator {
         }
 
         if (dest instanceof Operand operand && rhs instanceof BinaryOpInstruction binaryOp) {
-            OperationType operationType = binaryOp.getOperation().getOpType();
-
-            if(operationType == OperationType.ADD) {
+            OperationType opType = binaryOp.getOperation().getOpType();
+            if (opType == OperationType.ADD) {
                 Element left = binaryOp.getLeftOperand();
                 Element right = binaryOp.getRightOperand();
 
-                if(isIincPattern(operand, left, right)) {
-                    int regIndex = currentMethod.getVarTable().get(operand.getName()).getVirtualReg();
-                    int incrementValue = extractIncrement(right instanceof LiteralElement ? (LiteralElement) right : (LiteralElement) left);
-                    result.append("iinc ").append(regIndex).append(" ").append(incrementValue).append(NL);
+                if (left instanceof Operand lOp && right instanceof LiteralElement rLit
+                        && lOp.getName().equals(operand.getName()) && isSmallConstant(rLit)) {
+                    System.out.println(">> Using iinc");
+                    int reg = currentMethod.getVarTable().get(operand.getName()).getVirtualReg();
+                    result.append("iinc ").append(reg).append(" ").append(rLit.getLiteral()).append(NL);
                     return result.toString();
                 }
 
-                // Constant folding: var = const + const
-                if (left instanceof LiteralElement leftLiteral && right instanceof LiteralElement rightLiteral) {
-                    try{
-                        int sum = Integer.parseInt(leftLiteral.getLiteral()) + Integer.parseInt(rightLiteral.getLiteral());
-                        result.append(loadConstant(sum));
-                        int reg = currentMethod.getVarTable().get(operand.getName()).getVirtualReg();
-                        result.append(types.getStoreInstruction(operand.getType(), reg)).append(NL);
-                        return result.toString();
-                    } catch(NumberFormatException ignored){}
+                if (right instanceof Operand rOp && left instanceof LiteralElement lLit
+                        && rOp.getName().equals(operand.getName()) && isSmallConstant(lLit)) {
+                    int reg = currentMethod.getVarTable().get(operand.getName()).getVirtualReg();
+                    result.append("iinc ").append(reg).append(" ").append(lLit.getLiteral()).append(NL);
+                    return result.toString();
                 }
             }
         }
+
+
+        // Otimização extra para padrão: tmp := i + 1; i := tmp
+        if (rhs instanceof SingleOpInstruction rhsSingleOp && rhsSingleOp.getSingleOperand() instanceof Operand rhsOp) {
+            var varEntry = currentMethod.getVarTable().get(rhsOp.getName());
+            if (varEntry != null) {
+                Instruction defInstr = null;
+                for (Instruction inst : currentMethod.getInstructions()) {
+                    if (inst instanceof AssignInstruction tmpAssign
+                            && tmpAssign.getDest() instanceof Operand tmpOp
+                            && tmpOp.getName().equals(rhsOp.getName())) {
+                        defInstr = tmpAssign;
+                        break;
+                    }
+                }
+
+                if (defInstr instanceof AssignInstruction tmpAssign
+                        && tmpAssign.getRhs() instanceof BinaryOpInstruction binOp
+                        && tmpAssign.getDest() instanceof Operand tmpDest
+                        && tmpDest.getName().equals(rhsOp.getName())
+                        && dest instanceof Operand finalDest) {
+
+                    Element left = binOp.getLeftOperand();
+                    Element right = binOp.getRightOperand();
+                    OperationType opType = binOp.getOperation().getOpType();
+
+                    if (opType == OperationType.ADD &&
+                            ((left instanceof Operand lOp && lOp.getName().equals(finalDest.getName()) && right instanceof LiteralElement rLit && isSmallConstant(rLit))
+                                    || (right instanceof Operand rOp && rOp.getName().equals(finalDest.getName()) && left instanceof LiteralElement lLit && isSmallConstant(lLit)))) {
+                        int reg = currentMethod.getVarTable().get(finalDest.getName()).getVirtualReg();
+                        String increment = (left instanceof LiteralElement) ? ((LiteralElement) left).getLiteral() : ((LiteralElement) right).getLiteral();
+                        return "iinc " + reg + " " + increment + NL;
+                    }
+                }
+            }
+        }
+
+
 
         //Default
         result.append(apply(rhs));
@@ -442,16 +478,22 @@ public class JasminGenerator {
             throw new NotImplementedException("Destination type is not valid: " + dest.getClass());
         }
 
+        Type destType = operand.getType();
+        int reg;
         var varDesc = currentMethod.getVarTable().get(operand.getName());
-        if(varDesc == null){
+
+        if (varDesc == null) {
             int index = findParamIndex(operand);
-            int offset = currentMethod.getMethodName().equals("main") ? 0 : 1; // main method has no 'this' parameter
-            int reg = index + offset;
-            Type type = operand.getType();
-            result.append(storeToRegister(type, reg));
-        }else{
-            int reg = varDesc.getVirtualReg();
-            result.append(types.getStoreInstruction(operand.getType(), reg)).append(NL);
+            int offset = currentMethod.getMethodName().equals("main") ? 0 : 1;
+            reg = index + offset;
+        } else {
+            reg = varDesc.getVirtualReg();
+        }
+
+        if (destType instanceof ArrayType) {
+            result.append("astore ").append(reg).append(NL);
+        } else {
+            result.append(types.getStoreInstruction(destType, reg)).append(NL);
         }
 
         return result.toString();
@@ -475,7 +517,8 @@ public class JasminGenerator {
     }
 
     private String generateLiteral(LiteralElement literal) {
-        return "ldc " + literal.getLiteral() + NL;
+        int value = Integer.parseInt(literal.getLiteral());
+        return loadConstant(value);
     }
 
     private String generateOperand(Operand operand) {
@@ -627,7 +670,8 @@ public class JasminGenerator {
             if (!newInst.getOperands().isEmpty()) {
                 code.append(apply(newInst.getOperands().get(0)));
             }
-            code.append("newarray ").append(types.getJasminType(arrayType.getElementType())).append(NL);
+            code.append("newarray ").append(getJasminPrimitiveArrayType(arrayType.getElementType())).append(NL);
+
             return code.toString();
         }
 
@@ -826,10 +870,10 @@ public class JasminGenerator {
     //FUNÇÔES AUXILIARES
     private boolean isIincPattern(Operand lhs, Element left, Element right){
         if(left instanceof Operand lOp && right instanceof LiteralElement rLit){
-            return lOp.getName().equals(lhs.getName()) && isSmallConstant(rLit);
+            return lOp.getName().equals(lhs.getName()) && rLit.getLiteral().equals("1");
         }
         if( left instanceof LiteralElement lLit && right instanceof Operand rOp){
-            return rOp.getName().equals(lhs.getName()) && isSmallConstant(lLit);
+            return rOp.getName().equals(lhs.getName()) && lLit.getLiteral().equals("1");
         }
         return false;
     }
@@ -967,5 +1011,32 @@ public class JasminGenerator {
             }
 
             return builder.toString();
+    }
+
+    private String generateArrayLenght(ArrayLengthInstruction instr) {
+        StringBuilder builder = new StringBuilder();
+
+        // Obter referência ao array a partir dos operandos
+        Element array = instr.getOperands().getFirst();
+
+        // Gerar o código para carregar o array na stack
+        builder.append(apply(array));
+
+        // Instrução Jasmin que obtém o tamanho do array
+        builder.append("arraylength").append(NL);
+
+        return builder.toString();
+    }
+
+    private String getJasminPrimitiveArrayType(Type type) {
+        if (!(type instanceof BuiltinType builtin)) {
+            throw new RuntimeException("Only builtin types supported for newarray");
+        }
+
+        return switch (builtin.getKind()) {
+            case INT32 -> "int";
+            case BOOLEAN -> "boolean";
+            default -> throw new RuntimeException("Unsupported primitive type for newarray: " + builtin.getKind());
+        };
     }
 }
