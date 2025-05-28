@@ -86,4 +86,26 @@ public class JasminUtils {
         return null;
     }
 
+    public String getLoadInstruction(Type type, int reg, boolean iSArray) {
+        if(iSArray) return "aload_" + reg;
+
+        String prefix;
+
+        if(type instanceof BuiltinType) {
+            BuiltinType builtinType = (BuiltinType) type;
+
+            prefix = switch (builtinType.getKind()) {
+                case INT32 -> "i";
+                case BOOLEAN -> "i";
+                default -> "a";
+            };
+        }else{
+            prefix = "a";
+        }
+
+        if(reg>=0 && reg<=3) return prefix + "load_" + reg;
+
+        return prefix + "load " + reg;
+    }
+
 }

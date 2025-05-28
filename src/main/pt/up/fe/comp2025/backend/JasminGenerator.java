@@ -3,14 +3,20 @@ package pt.up.fe.comp2025.backend;
 import org.specs.comp.ollir.*;
 import org.specs.comp.ollir.inst.*;
 import org.specs.comp.ollir.tree.TreeNode;
+import org.specs.comp.ollir.type.BuiltinKind;
+import org.specs.comp.ollir.type.BuiltinType;
+import org.specs.comp.ollir.type.Type;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
 import pt.up.fe.comp.jmm.report.Report;
 import pt.up.fe.specs.util.classmap.FunctionClassMap;
 import pt.up.fe.specs.util.exceptions.NotImplementedException;
 import pt.up.fe.specs.util.utilities.StringLines;
 
+import javax.lang.model.type.ArrayType;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -30,6 +36,8 @@ public class JasminGenerator {
     String code;
 
     Method currentMethod;
+
+    private Map<String,Integer> methodMaxLocals=new HashMap<>();
 
     private final JasminUtils types;
 
@@ -57,6 +65,7 @@ public class JasminGenerator {
         generators.put(GotoInstruction.class, this::generateGoto);
         generators.put(NewInstruction.class, this::generateNew);
         generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
+
 
     }
 
@@ -96,9 +105,23 @@ public class JasminGenerator {
         code.append(".class ").append(className).append(NL).append(NL);
 
         // TODO: When you support 'extends', this must be updated
-        var fullSuperClass = "java/lang/Object";
+        var superClass=classUnit.getSuperClass();
+        String fullSuperClass;
+        if(superClass != null) {
+            fullSuperClass=superClass;
+        }else{
+            fullSuperClass = "java/lang/Object"; // Default super class
+        }
 
-        code.append(".super ").append(fullSuperClass).append(NL);
+        code.append(".super ").append(fullSuperClass).append(NL).append(NL);
+
+        for(Field field : classUnit.getFields()){
+            code.append(".field ")
+                    .append(types.getModifier(field.getFieldAccessModifier()))
+                    .append(field.getFieldName()).append(" ")
+                    .append(types.getJasminType(field.getFieldType())).append(NL);
+        }
+        if(!classUnit.getFields().isEmpty()) code.append(NL);
 
         // generate a single constructor method
         var defaultConstructor = """
@@ -109,7 +132,7 @@ public class JasminGenerator {
                     return
                 .end method
                 """.formatted(fullSuperClass);
-        code.append(defaultConstructor);
+        code.append(defaultConstructor).append(NL);
 
         // generate code for all other methods
         for (var method : ollirResult.getOllirClass().getMethods()) {
@@ -120,13 +143,121 @@ public class JasminGenerator {
             if (method.isConstructMethod()) {
                 continue;
             }
-
+            calculateMethodLimits(method);
             code.append(apply(method));
         }
 
         return code.toString();
     }
 
+    private void calculateMethodLimits(Method method) {
+        int maxLocals=method.getParams().size()+1;
+        for(var entry : method.getVarTable().entrySet()) {
+            var reg = entry.getValue();
+            int virtualReg = reg.getVirtualReg();
+            maxLocals = Math.max(maxLocals, virtualReg+1);
+        }
+        methodMaxLocals.put(method.getMethodName(),maxLocals);
+    }
+
+    private int calculateMaxStackSize(Method method) {
+        int maxStackSize = 0;
+        int currentStackSize=0;
+
+        for(var inst : method.getInstructions()) {
+            int stackChange = getStackChange(inst);
+            currentStackSize += stackChange;
+            maxStackSize = Math.max(maxStackSize, currentStackSize);
+
+            if(currentStackSize<0) currentStackSize=0;
+        }
+
+        int minStackSize = calculateMinStackSize(method);
+        return Math.max(maxStackSize, minStackSize);// At least one value on the stack for the return value
+    }
+
+    private int calculateMinStackSize(Method method) {
+        int minStackSize=1; //Basic operations
+
+        for(var inst : method.getInstructions()) {
+            if(inst instanceof CallInstruction call) {
+                int argsSize = call.getOperands().size() -2;
+                if(call instanceof InvokeVirtualInstruction ||call instanceof InvokeSpecialInstruction) {
+                    minStackSize += Math.max(minStackSize, 3+argsSize);
+                }else if(call instanceof InvokeStaticInstruction) {
+                    minStackSize += Math.max(minStackSize, 2 + argsSize);
+                }else if(call instanceof NewInstruction) {
+                    minStackSize += Math.max(minStackSize, 3);
+                }
+            }else if (inst instanceof BinaryOpInstruction binaryOp) {
+                minStackSize =Math.max(minStackSize, 3);
+            }else if(inst instanceof AssignInstruction assign) {
+                if(assign.getDest() instanceof ArrayOperand) {
+                    minStackSize = Math.max(minStackSize, 4);
+                }
+            }
+
+        }
+        return minStackSize;
+    }
+
+
+    private int getStackChange(Instruction inst) {
+        if(inst instanceof AssignInstruction assign) {
+            Element lhs=assign.getDest();
+            Instruction rhs=assign.getRhs();
+            if(lhs instanceof Operand) {
+                return getStackChange(rhs);
+            }else{
+                return getStackChange(rhs)- 1;
+            }
+        }
+        if(inst instanceof BinaryOpInstruction binaryOp) {
+            return 1;
+        }
+        if (inst instanceof UnaryOpInstruction unaryOp) {
+            return 0; // Unary operations pop one value and push one value, so no change
+        }
+
+        if(inst instanceof CallInstruction call){
+            int argsSize = call.getOperands().size() -2;
+            boolean hasReturn = !(call.getReturnType() instanceof BuiltinType) ||  ((BuiltinType) call.getReturnType()).getKind() != BuiltinKind.VOID;
+            if (call instanceof InvokeVirtualInstruction ||call instanceof InvokeSpecialInstruction) {
+                return (1+argsSize)-(hasReturn ? 0 : 1 + argsSize);
+            }else if(call instanceof InvokeStaticInstruction){
+                return argsSize - (hasReturn?argsSize-1:argsSize);
+            }else if(call instanceof NewInstruction){
+                Type returnType = call.getReturnType();
+                if(returnType instanceof ArrayType){
+                    return 1; // New array instruction pushes the array reference
+                }else{
+                    return 2;
+                }
+            }
+        }
+        if(inst instanceof ReturnInstruction returnInst){
+            return 0;
+        }
+        if(inst instanceof CondBranchInstruction condBranch){
+            return 1;
+        }
+        if(inst instanceof SingleOpInstruction singleOp) {
+            return 1;
+        }
+        if(inst instanceof ArrayLengthInstruction arrayLengthInstruction) {
+            return 1;
+        }
+        if(inst instanceof GetFieldInstruction getFieldInstruction) {
+            return 1;
+        }
+        if(inst instanceof PutFieldInstruction putFieldInstruction) {
+            return 1;
+        }
+        if(inst instanceof GotoInstruction gotoInst) {
+            return 0; // Goto does not change the stack
+        }
+        return 0;
+    }
 
     private String generateMethod(Method method) {
         //System.out.println("STARTING METHOD " + method.getMethodName());
@@ -251,10 +382,20 @@ public class JasminGenerator {
     private String generateOperand(Operand operand) {
         // get register
         var reg = currentMethod.getVarTable().get(operand.getName());
-        var typePrefix = types.getJasminType(operand.getType());
+        var typePrefix = operand.getType();
 
+
+        if(reg == null) {
+            if(typePrefix instanceof ArrayType){
+                return "aload_1"+ NL;
+            }else{
+                return "aload_1" + NL;
+            }
+        }
+
+        int virtualReg = reg.getVirtualReg();
         // TODO: Hardcoded for int type, needs to be expanded
-        return typePrefix + "load " + reg.getVirtualReg() + NL;
+        return types.getLoadInstruction(typePrefix, virtualReg, false) + NL;
     }
 
     private String generateBinaryOp(BinaryOpInstruction binaryOp) {
