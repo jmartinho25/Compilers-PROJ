@@ -6,13 +6,13 @@ import org.specs.comp.ollir.tree.TreeNode;
 import org.specs.comp.ollir.type.BuiltinKind;
 import org.specs.comp.ollir.type.BuiltinType;
 import org.specs.comp.ollir.type.Type;
+import org.specs.comp.ollir.type.ArrayType;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
 import pt.up.fe.comp.jmm.report.Report;
 import pt.up.fe.specs.util.classmap.FunctionClassMap;
 import pt.up.fe.specs.util.exceptions.NotImplementedException;
 import pt.up.fe.specs.util.utilities.StringLines;
 
-import javax.lang.model.type.ArrayType;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,7 +37,9 @@ public class JasminGenerator {
 
     Method currentMethod;
 
-    private Map<String,Integer> methodMaxLocals=new HashMap<>();
+
+    private Map<String,Integer> MaxLocals=new HashMap<>();
+    private Map<String,Integer> MaxStacks=new HashMap<>();
 
     private final JasminUtils types;
 
@@ -65,7 +67,8 @@ public class JasminGenerator {
         generators.put(GotoInstruction.class, this::generateGoto);
         generators.put(NewInstruction.class, this::generateNew);
         generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
-
+        generators.put(PutFieldInstruction.class, this::generatePutField);
+        generators.put(GetFieldInstruction.class, this::generateGetField);
 
     }
 
@@ -96,120 +99,133 @@ public class JasminGenerator {
     }
 
 
-    private String generateClassUnit(ClassUnit classUnit) {
+    private String generateClassUnit(ClassUnit unidadeClasse) {
+        StringBuilder codigo = new StringBuilder();
 
-        var code = new StringBuilder();
+        // Definir nome da classe
+        String nomeClasse = ollirResult.getOllirClass().getClassName();
+        codigo.append(".class ").append(nomeClasse).append(NL).append(NL);
 
-        // generate class name
-        var className = ollirResult.getOllirClass().getClassName();
-        code.append(".class ").append(className).append(NL).append(NL);
+        // Determinar superclasse
+        String superClasse = unidadeClasse.getSuperClass();
+        String nomeSuperClasse = (superClasse != null) ? superClasse : "java/lang/Object";
+        codigo.append(".super ").append(nomeSuperClasse).append(NL).append(NL);
 
-        // TODO: When you support 'extends', this must be updated
-        var superClass=classUnit.getSuperClass();
-        String fullSuperClass;
-        if(superClass != null) {
-            fullSuperClass=superClass;
-        }else{
-            fullSuperClass = "java/lang/Object"; // Default super class
+        // Adicionar campos
+        List<Field> campos = unidadeClasse.getFields();
+        for (Field campo : campos) {
+            String modificador = types.getModifier(campo.getFieldAccessModifier());
+            String tipoCampo = types.getJasminType(campo.getFieldType());
+            codigo.append(".field ")
+                    .append(modificador)
+                    .append(campo.getFieldName())
+                    .append(" ")
+                    .append(tipoCampo)
+                    .append(NL);
+        }
+        if (!campos.isEmpty()) {
+            codigo.append(NL);
         }
 
-        code.append(".super ").append(fullSuperClass).append(NL).append(NL);
-
-        for(Field field : classUnit.getFields()){
-            code.append(".field ")
-                    .append(types.getModifier(field.getFieldAccessModifier()))
-                    .append(field.getFieldName()).append(" ")
-                    .append(types.getJasminType(field.getFieldType())).append(NL);
-        }
-        if(!classUnit.getFields().isEmpty()) code.append(NL);
-
-        // generate a single constructor method
-        var defaultConstructor = """
-                ;default constructor
+        // Criar construtor padrão
+        String construtorPadrao = String.format(
+                """
+                ; Construtor padrão
                 .method public <init>()V
                     aload_0
                     invokespecial %s/<init>()V
                     return
                 .end method
-                """.formatted(fullSuperClass);
-        code.append(defaultConstructor).append(NL);
+                """,
+                nomeSuperClasse
+        );
+        codigo.append(construtorPadrao).append(NL);
 
-        // generate code for all other methods
-        for (var method : ollirResult.getOllirClass().getMethods()) {
-
-            // Ignore constructor, since there is always one constructor
-            // that receives no arguments, and has been already added
-            // previously
-            if (method.isConstructMethod()) {
+        // Gerar métodos
+        List<Method> metodos = ollirResult.getOllirClass().getMethods();
+        for (Method metodo : metodos) {
+            if (metodo.isConstructMethod()) {
                 continue;
             }
-            calculateMethodLimits(method);
-            code.append(apply(method));
+            MethodLimits(metodo);
+            codigo.append(apply(metodo));
         }
 
-        return code.toString();
+        return codigo.toString();
     }
 
-    private void calculateMethodLimits(Method method) {
-        int maxLocals=method.getParams().size()+1;
-        for(var entry : method.getVarTable().entrySet()) {
-            var reg = entry.getValue();
-            int virtualReg = reg.getVirtualReg();
-            maxLocals = Math.max(maxLocals, virtualReg+1);
-        }
-        methodMaxLocals.put(method.getMethodName(),maxLocals);
-    }
+    private void MethodLimits(Method method) {
+        int locals = method.getParams().size() + 1; // +1 para 'this'
 
-    private int calculateMaxStackSize(Method method) {
-        int maxStackSize = 0;
-        int currentStackSize=0;
-
-        for(var inst : method.getInstructions()) {
-            int stackChange = getStackChange(inst);
-            currentStackSize += stackChange;
-            maxStackSize = Math.max(maxStackSize, currentStackSize);
-
-            if(currentStackSize<0) currentStackSize=0;
+        for (Map.Entry<String, Descriptor> variable : method.getVarTable().entrySet()) {
+            int regIndex = variable.getValue().getVirtualReg();
+            if (regIndex + 1 > locals) {
+                locals = regIndex + 1;
+            }
         }
 
-        int minStackSize = calculateMinStackSize(method);
-        return Math.max(maxStackSize, minStackSize);// At least one value on the stack for the return value
+        MaxLocals.put(method.getMethodName(), locals);
     }
 
-    private int calculateMinStackSize(Method method) {
-        int minStackSize=1; //Basic operations
+    private int MaxStackSize(Method method) {
+        int stackAtual = 0;
+        int maiorStack = 0;
 
-        for(var inst : method.getInstructions()) {
-            if(inst instanceof CallInstruction call) {
-                int argsSize = call.getOperands().size() -2;
-                if(call instanceof InvokeVirtualInstruction ||call instanceof InvokeSpecialInstruction) {
-                    minStackSize += Math.max(minStackSize, 3+argsSize);
-                }else if(call instanceof InvokeStaticInstruction) {
-                    minStackSize += Math.max(minStackSize, 2 + argsSize);
-                }else if(call instanceof NewInstruction) {
-                    minStackSize += Math.max(minStackSize, 3);
-                }
-            }else if (inst instanceof BinaryOpInstruction binaryOp) {
-                minStackSize =Math.max(minStackSize, 3);
-            }else if(inst instanceof AssignInstruction assign) {
-                if(assign.getDest() instanceof ArrayOperand) {
-                    minStackSize = Math.max(minStackSize, 4);
-                }
+        for (Instruction instrucao : method.getInstructions()) {
+            int variacao = StackChange(instrucao);
+            stackAtual += variacao;
+
+            if (stackAtual < 0) {
+                stackAtual = 0;
             }
 
+            if (stackAtual > maiorStack) {
+                maiorStack = stackAtual;
+            }
         }
-        return minStackSize;
+
+        int minimoStack = MinStackSize(method);
+        return Math.max(maiorStack, minimoStack); // Garante espaço para return
+    }
+
+    private int MinStackSize(Method method) {
+        int minimo = 1; // valor base para operações simples
+
+        for (Instruction instr : method.getInstructions()) {
+
+            if (instr instanceof CallInstruction chamada) {
+                int argumentos = chamada.getOperands().size() - 2;
+
+                if (chamada instanceof InvokeVirtualInstruction || chamada instanceof InvokeSpecialInstruction) {
+                    minimo += Math.max(minimo, 3 + argumentos);
+                } else if (chamada instanceof InvokeStaticInstruction) {
+                    minimo += Math.max(minimo, 2 + argumentos);
+                } else if (chamada instanceof NewInstruction) {
+                    minimo += Math.max(minimo, 3);
+                }
+
+            } else if (instr instanceof BinaryOpInstruction) {
+                minimo = Math.max(minimo, 3);
+
+            } else if (instr instanceof AssignInstruction atribuicao) {
+                if (atribuicao.getDest() instanceof ArrayOperand) {
+                    minimo = Math.max(minimo, 4);
+                }
+            }
+        }
+
+        return minimo;
     }
 
 
-    private int getStackChange(Instruction inst) {
+    private int StackChange(Instruction inst) {
         if(inst instanceof AssignInstruction assign) {
             Element lhs=assign.getDest();
             Instruction rhs=assign.getRhs();
             if(lhs instanceof Operand) {
-                return getStackChange(rhs);
+                return StackChange(rhs);
             }else{
-                return getStackChange(rhs)- 1;
+                return StackChange(rhs)- 1;
             }
         }
         if(inst instanceof BinaryOpInstruction binaryOp) {
@@ -271,22 +287,45 @@ public class JasminGenerator {
         var modifier = types.getModifier(method.getMethodAccessModifier());
 
         var methodName = method.getMethodName();
-        String staticCode = method.isStaticMethod() ? "static " : "";
+        if(methodName.equals("main")){
+            modifier = "public static ";
+        }
+
+        // String staticCode = method.isStaticMethod() ? "static " : "";
         var params = new StringBuilder();
         var returnType = types.getJasminDescriptor(method.getReturnType());
 
         for (var param : method.getParams()) {
-            params.append(types.getJasminDescriptor(param.getType()));
+            if(param.getType() instanceof ArrayType){
+                if(methodName.equals("main")&&param.equals(method.getParams().get(0))){
+                    params.append("[Ljava/lang/String;");
+                    continue;
+                }
+                params.append("[");
+                var elementType = ((ArrayType)param.getType()).getElementType();
+                params.append(types.getJasminDescriptor(elementType));
+            }else if(param instanceof ArrayOperand arrayOperand){
+                params.append("[");
+                var elementType = ((ArrayOperand)param).getType();
+                if(elementType instanceof ArrayType) {
+                    elementType = ((ArrayType) elementType).getElementType();
+                }
+                params.append(types.getJasminType(elementType));
+            }else{
+                params.append(types.getJasminType(param.getType()));
+            }
         }
 
 
-        code.append("\n.method ").append(modifier).append(staticCode)
+        code.append("\n.method ").append(modifier)
                 .append(methodName)
                 .append("(" + params + ")" + returnType).append(NL);
 
+        var stackSize = MaxStacks.getOrDefault(methodName, 5);
+        var localsSize = MaxLocals.getOrDefault(methodName, 99);
         // Add limits
-        code.append(TAB).append(".limit stack 99").append(NL);
-        code.append(TAB).append(".limit locals 99").append(NL);
+        code.append(TAB).append(".limit stack ").append(stackSize).append(NL);
+        code.append(TAB).append(".limit locals ").append(localsSize).append(NL);
 
         for (var inst : method.getInstructions()) {
             var instCode = StringLines.getLines(apply(inst)).stream()
@@ -426,12 +465,18 @@ public class JasminGenerator {
 
     private String generateNew(NewInstruction newInst) {
         var code = new StringBuilder();
+        Type returnType = newInst.getReturnType();
 
-        if ("INT32[]".equals(newInst.getCaller().getType().toString())) {
-            newInst.getArguments().forEach(arg -> code.append(apply(arg)));
-            code.append("newarray int").append(NL);
+        if (returnType instanceof ArrayType arrayType) {
+            // Assumindo que o primeiro operando representa o tamanho
+            if (!newInst.getOperands().isEmpty()) {
+                code.append(apply(newInst.getOperands().get(0)));
+            }
+            code.append("newarray ").append(types.getJasminType(arrayType.getElementType())).append(NL);
             return code.toString();
         }
+
+        // Criação de objetos
         if (newInst.getCaller() instanceof Operand operand) {
             code.append("new ").append(operand.getName()).append(NL);
         }
@@ -462,4 +507,51 @@ public class JasminGenerator {
 
         return code.toString();
     }
+
+    private String generatePutField(PutFieldInstruction putFieldInstruction) {
+        StringBuilder code = new StringBuilder();
+
+        // Obter os operandos relevantes
+        List<Element> operands = putFieldInstruction.getOperands();
+        Element object = operands.get(0); // O objeto no qual o campo será colocado
+        Element fieldValue = operands.get(1); // O valor a ser colocado no campo
+        Element value = operands.get(2); // O valor do campo
+
+        // Gerar código para carregar o objeto
+        code.append(apply(object));
+        code.append(apply(value));
+
+        // Obter o nome do campo e o tipo
+        String owner = ollirResult.getOllirClass().getClassName();
+        String name = ((Operand) fieldValue).getName();
+        var descriptor = types.getJasminDescriptor(putFieldInstruction.getFieldType());
+
+        // Gerar a instrução putfield
+        code.append("putfield ").append(owner).append("/").append(name).append(" ").append(descriptor).append(NL);
+
+        return code.toString();
+    }
+
+    private String generateGetField(GetFieldInstruction getFieldInstruction) {
+        StringBuilder builder = new StringBuilder();
+
+        // Obter os operandos relevantes
+        List<Element> operands = getFieldInstruction.getOperands();
+        Element instanceRef = operands.get(0); // A instância do objeto
+        Element field = operands.get(1); // O campo a ser obtido
+
+        // Gerar código para carregar a instância do objeto
+        builder.append(apply(instanceRef));
+
+        // Obter o nome do campo e o tipo
+        String owner = ollirResult.getOllirClass().getClassName();
+        String name = ((Operand) field).getName();
+        var descriptor = types.getJasminDescriptor(getFieldInstruction.getFieldType());
+
+        // Gerar a instrução getfield
+        builder.append("getfield ").append(owner).append("/").append(name).append(" ").append(descriptor).append(NL);
+
+        return builder.toString();
+    }
+
 }
