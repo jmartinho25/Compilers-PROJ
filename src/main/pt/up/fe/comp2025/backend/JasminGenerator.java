@@ -311,9 +311,9 @@ public class JasminGenerator {
                 if(elementType instanceof ArrayType) {
                     elementType = ((ArrayType) elementType).getElementType();
                 }
-                params.append(types.getJasminType(elementType));
+                params.append(types.getJasminDescriptor(elementType));
             }else{
-                params.append(types.getJasminType(param.getType()));
+                params.append(types.getJasminDescriptor(param.getType()));
             }
         }
 
@@ -647,14 +647,7 @@ public class JasminGenerator {
     }
 
     private String getParameterTypeDescriptor(Element arg){
-        if(arg instanceof ArrayOperand||arg.getType() instanceof ArrayType){
-            return"["+types.getJasminType(
-                    arg.getType() instanceof ArrayType?
-                            ((ArrayType)arg.getType()).getElementType():
-                            new BuiltinType(BuiltinKind.INT32)
-            );
-        }
-        return types.getJasminType(arg.getType());
+        return types.getJasminDescriptor(arg.getType()).toString();
     }
 
     private String buildParamsDescriptor(CallInstruction call, int startIndex) {
@@ -673,7 +666,7 @@ public class JasminGenerator {
         appendArguments(call, code);
 
         String className = getClassName(caller);
-        String methodName = getMethodName(caller);
+        String methodName = getMethodName(call.getOperands().get(1));
         String descriptor = buildParamsDescriptor(call, 2);
         var returnType = types.getJasminDescriptor(call.getReturnType());
 
