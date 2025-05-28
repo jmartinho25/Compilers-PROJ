@@ -108,4 +108,39 @@ public class JasminUtils {
         return prefix + "load " + reg;
     }
 
+    public String getStoreInstruction(Type varType, int regIndex) {
+        String instrPrefix;
+
+        // Determinar o prefixo com base no tipo
+        if (varType instanceof BuiltinType baseType) {
+            instrPrefix = switch (baseType.getKind()) {
+                case INT32, BOOLEAN -> "i";
+                default -> "a"; // Outros tipos primitivos são tratados como referência
+            };
+        } else {
+            instrPrefix = "a"; // Arrays e objetos usam instruções de referência
+        }
+
+        // Otimização para registradores de 0 a 3
+        if (regIndex <= 3) {
+            return instrPrefix + "store_" + regIndex;
+        }
+
+        // Forma geral para registradores maiores
+        return instrPrefix + "store " + regIndex;
+    }
+
+    public String getArrayStorePrefix(Type elementType) {
+        if (elementType instanceof BuiltinType builtin) {
+            return switch (builtin.getKind()) {
+                case INT32 -> "iastore";
+                case BOOLEAN -> "bastore";
+                default -> "aastore"; // Outros tipos primitivos são tratados como referências
+            };
+        }
+
+        // Por padrão, assume-se armazenamento de referência
+        return "aastore";
+    }
+
 }

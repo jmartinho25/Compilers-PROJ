@@ -3,10 +3,7 @@ package pt.up.fe.comp2025.backend;
 import org.specs.comp.ollir.*;
 import org.specs.comp.ollir.inst.*;
 import org.specs.comp.ollir.tree.TreeNode;
-import org.specs.comp.ollir.type.BuiltinKind;
-import org.specs.comp.ollir.type.BuiltinType;
-import org.specs.comp.ollir.type.Type;
-import org.specs.comp.ollir.type.ArrayType;
+import org.specs.comp.ollir.type.*;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
 import pt.up.fe.comp.jmm.report.Report;
 import pt.up.fe.specs.util.classmap.FunctionClassMap;
@@ -66,9 +63,13 @@ public class JasminGenerator {
         generators.put(SingleOpCondInstruction.class, this::generateSingleOpCond);
         generators.put(GotoInstruction.class, this::generateGoto);
         generators.put(NewInstruction.class, this::generateNew);
-        generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
+        //generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
         generators.put(PutFieldInstruction.class, this::generatePutField);
         generators.put(GetFieldInstruction.class, this::generateGetField);
+        generators.put(CallInstruction.class, this::generateCall);
+        generators.put(InvokeVirtualInstruction.class, this::generateCall);
+        generators.put(InvokeSpecialInstruction.class, this::generateCall);
+        generators.put(InvokeStaticInstruction.class, this::generateCall);
 
     }
 
@@ -348,7 +349,7 @@ public class JasminGenerator {
         return code.toString();
     }
 
-    private String generateInvokeStatic(InvokeStaticInstruction invokeStatic) {
+    /*private String generateInvokeStatic(InvokeStaticInstruction invokeStatic) {
         var code = new StringBuilder();
         var caller = invokeStatic.getCaller();
         var methodName = invokeStatic.getMethodName();
@@ -375,26 +376,84 @@ public class JasminGenerator {
 
         return code.toString();
     }
+    */
 
     private String generateAssign(AssignInstruction assign) {
-        var code = new StringBuilder();
+        StringBuilder result = new StringBuilder();
+        // Get the destination operand
+        Element dest = assign.getDest();
+        // Get the right-hand side instruction
+        Instruction rhs = assign.getRhs();
 
-        // generate code for loading what's on the right
-        code.append(apply(assign.getRhs()));
+        if (dest instanceof ArrayOperand arrayDest){
+            String arrayName = arrayDest.getName();
+            var varInfo = currentMethod.getVarTable().get(arrayName);
+            if (varInfo == null) {
+                result.append("aload_1").append(NL);
+            }else{
+                int virtualReg = varInfo.getVirtualReg();
+                result.append(types.getLoadInstruction(arrayDest.getType(), virtualReg, true)).append(NL);
+            }
 
-        // store value in the stack in destination
-        var lhs = assign.getDest();
+            result.append(apply(arrayDest.getIndexOperands().get(0)));
+            result.append(apply(rhs));
 
-        if (!(lhs instanceof Operand operand)) {
-            throw new NotImplementedException(lhs.getClass());
+            Type arrayType = arrayDest.getType();
+            if(arrayType instanceof ArrayType temp){
+                arrayType = temp.getElementType();
+            }
+
+            result.append(types.getArrayStorePrefix(arrayType)).append(NL);
+            return result.toString();
         }
 
-        var reg = currentMethod.getVarTable().get(operand.getName());
-        var typePrefix = types.getJasminType(operand.getType());
+        if (dest instanceof Operand operand && rhs instanceof BinaryOpInstruction binaryOp) {
+            OperationType operationType = binaryOp.getOperation().getOpType();
 
-        code.append(typePrefix).append("store ").append(reg.getVirtualReg()).append(NL);
+            if(operationType == OperationType.ADD) {
+                Element left = binaryOp.getLeftOperand();
+                Element right = binaryOp.getRightOperand();
 
-        return code.toString();
+                if(isIincPattern(operand, left, right)) {
+                    int regIndex = currentMethod.getVarTable().get(operand.getName()).getVirtualReg();
+                    int incrementValue = extractIncrement(right instanceof LiteralElement ? (LiteralElement) right : (LiteralElement) left);
+                    result.append("iinc ").append(regIndex).append(" ").append(incrementValue).append(NL);
+                    return result.toString();
+                }
+
+                // Constant folding: var = const + const
+                if (left instanceof LiteralElement leftLiteral && right instanceof LiteralElement rightLiteral) {
+                    try{
+                        int sum = Integer.parseInt(leftLiteral.getLiteral()) + Integer.parseInt(rightLiteral.getLiteral());
+                        result.append(loadConstant(sum));
+                        int reg = currentMethod.getVarTable().get(operand.getName()).getVirtualReg();
+                        result.append(types.getStoreInstruction(operand.getType(), reg)).append(NL);
+                        return result.toString();
+                    } catch(NumberFormatException ignored){}
+                }
+            }
+        }
+
+        //Default
+        result.append(apply(rhs));
+
+        if(!(dest instanceof Operand operand)){
+            throw new NotImplementedException("Destination type is not valid: " + dest.getClass());
+        }
+
+        var varDesc = currentMethod.getVarTable().get(operand.getName());
+        if(varDesc == null){
+            int index = findParamIndex(operand);
+            int offset = currentMethod.getMethodName().equals("main") ? 0 : 1; // main method has no 'this' parameter
+            int reg = index + offset;
+            Type type = operand.getType();
+            result.append(storeToRegister(type, reg));
+        }else{
+            int reg = varDesc.getVirtualReg();
+            result.append(types.getStoreInstruction(operand.getType(), reg)).append(NL);
+        }
+
+        return result.toString();
     }
 
     private String generateSingleOp(SingleOpInstruction singleOp) {
@@ -554,4 +613,183 @@ public class JasminGenerator {
         return builder.toString();
     }
 
+
+    private String generateCall(CallInstruction call) {
+        if(call instanceof InvokeVirtualInstruction invokeVirtualInstruction){
+            return generateVirtualCall((InvokeVirtualInstruction) call);
+        }else if(call instanceof InvokeSpecialInstruction invokeSpecialInstruction){
+            return generateSpecialCall((InvokeSpecialInstruction) call);
+        }else if(call instanceof InvokeStaticInstruction invokeStaticInstruction){
+            return generateStaticCall((InvokeStaticInstruction) call);
+        }else if(call instanceof NewInstruction newInstruction){
+            return generateNewCall((NewInstruction) call);
+        }else {
+            throw new NotImplementedException("Call type not supported: " + call.getClass().getName());
+        }
+    }
+
+    private void appendArguments(CallInstruction call, StringBuilder code) {
+        for (int i = 2; i < call.getOperands().size(); i++) {
+            code.append(apply(call.getOperands().get(i)));
+        }
+    }
+
+    private String getClassName(Element caller) {
+        if (caller instanceof Operand operand && operand.getType() instanceof ClassType classType) {
+            String name = classType.getName();
+            return name.equals("this") ? ollirResult.getOllirClass().getClassName() : name;
+        }
+        return ollirResult.getOllirClass().getClassName();
+    }
+
+    private String getMethodName(Element methodNameElem) {
+        return (methodNameElem instanceof LiteralElement le) ? le.getLiteral() : "toString";
+    }
+
+    private String getParameterTypeDescriptor(Element arg){
+        if(arg instanceof ArrayOperand||arg.getType() instanceof ArrayType){
+            return"["+types.getJasminType(
+                    arg.getType() instanceof ArrayType?
+                            ((ArrayType)arg.getType()).getElementType():
+                            new BuiltinType(BuiltinKind.INT32)
+            );
+        }
+        return types.getJasminType(arg.getType());
+    }
+
+    private String buildParamsDescriptor(CallInstruction call, int startIndex) {
+        StringBuilder params = new StringBuilder();
+        for (int i = startIndex; i < call.getOperands().size(); i++) {
+            params.append(getParameterTypeDescriptor(call.getOperands().get(i)));
+        }
+        return params.toString();
+    }
+
+    private String generateVirtualCall(InvokeVirtualInstruction call) {
+        StringBuilder code = new StringBuilder();
+
+        Element caller = call.getOperands().get(0);
+        code.append(apply(caller));
+        appendArguments(call, code);
+
+        String className = getClassName(caller);
+        String methodName = getMethodName(caller);
+        String descriptor = buildParamsDescriptor(call, 2);
+        var returnType = types.getJasminDescriptor(call.getReturnType());
+
+        code.append("invokevirtual ").append(className).append("/").append(methodName)
+                .append("(").append(descriptor).append(")").append(returnType).append(NL);
+        return code.toString();
+    }
+
+    private String generateSpecialCall(InvokeSpecialInstruction call) {
+        StringBuilder code = new StringBuilder();
+
+        Element caller = call.getOperands().get(0);
+        code.append(apply(caller));
+        appendArguments(call, code);
+
+        String className = call.getSuperClass().orElse(getClassName(caller));
+        String methodName = getMethodName(call.getOperands().get(1));
+        String descriptor = buildParamsDescriptor(call, 2);
+        var returnType = types.getJasminDescriptor(call.getReturnType());
+
+        code.append("invokespecial ").append(className).append("/").append(methodName)
+                .append("(").append(descriptor).append(")").append(returnType).append(NL);
+        return code.toString();
+    }
+
+    private String generateStaticCall(InvokeStaticInstruction call) {
+        StringBuilder code = new StringBuilder();
+
+        appendArguments(call, code);
+
+        String className = (call.getOperands().get(0) instanceof Operand operand) ? operand.getName() : ollirResult.getOllirClass().getClassName();
+        String methodName = getMethodName(call.getOperands().get(1));
+        String descriptor = buildParamsDescriptor(call, 2);
+        var returnType = types.getJasminDescriptor(call.getReturnType());
+
+        code.append("invokestatic ").append(className).append("/").append(methodName)
+                .append("(").append(descriptor).append(")").append(returnType).append(NL);
+        return code.toString();
+    }
+
+    private String generateNewCall(NewInstruction call) {
+        StringBuilder code = new StringBuilder();
+
+        Type type = call.getReturnType();
+
+        if(type instanceof ClassType classType){
+            // If the type is a class, we need to create a new instance
+            code.append("new ").append(classType.getName().replace(".", "/")).append(NL);
+            code.append("dup").append(NL);
+        } else if(type instanceof ArrayType arrayType) {
+            // If the type is an array, we need to create a new array
+            if (!call.getOperands().isEmpty()) {
+                code.append(apply(call.getOperands().get(0))).append("newarray int").append(NL);
+            }
+        }
+        return code.toString();
+    }
+
+
+
+    //FUNÇÔES AUXILIARES
+    private boolean isIincPattern(Operand lhs, Element left, Element right){
+        if(left instanceof Operand lOp && right instanceof LiteralElement rLit){
+            return lOp.getName().equals(lhs.getName()) && isSmallConstant(rLit);
+        }
+        if( left instanceof LiteralElement lLit && right instanceof Operand rOp){
+            return rOp.getName().equals(lhs.getName()) && isSmallConstant(lLit);
+        }
+        return false;
+    }
+
+    private boolean isSmallConstant(LiteralElement literal) {
+        try {
+            int value = Integer.parseInt(literal.getLiteral());
+            return value >= -128 && value <= 127;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private int extractIncrement(LiteralElement literal) {
+        return Integer.parseInt(literal.getLiteral());
+    }
+
+    private String loadConstant(int value) {
+        if(value>=-1 && value<=5) {
+            return "iconst_" + (value == -1 ? "m1" : value) + NL;
+        }
+        if(value>=-128 && value<=127) {
+            return "bipush " + value + NL;
+        }
+        if(value>=-32768 && value<=32767) {
+            return "sipush " + value + NL;
+        }
+        return "ldc " + value + NL; // For larger constants, use ldc
+    }
+
+    private int findParamIndex(Operand operand) {
+        for(int i=0; i<currentMethod.getParams().size(); i++){
+            if(currentMethod.getParams().get(i) instanceof Operand param && param.getName().equals(operand.getName())){
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private String storeToRegister(Type type, int reg) {
+        if(reg>=0 && reg<=3) {
+            if(type instanceof BuiltinType builtinType) {
+                 return switch (builtinType.getKind()) {
+                    case INT32, BOOLEAN -> "istore_" + reg + NL;
+                    default -> "astore_" + reg + NL;
+                };
+            }
+            return "astore_" + reg + NL;
+        }
+        return types.getStoreInstruction(type, reg) + NL;
+    }
 }
